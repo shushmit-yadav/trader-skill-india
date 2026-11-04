@@ -142,6 +142,14 @@ tools may run in scheduled skills, but order tools never do.
 
 ## 5. Phases
 
+Status (2026-11-04): **Phases 0-1 are built.** That covers `market: "IN"` in
+budget/risk/broker, `connectors.json` (alpaca, kite, indmoney), and paper
+simulation via `ticket.py simulate`, tested in `tests/test_india.py`. Simplified
+against the text below: the simulated fills are logged in
+`trader/state/broker.json` instead of a separate `paper_ledger.json`, and the
+INDmoney holdings-to-portfolio mapping is a SKILL.md instruction instead of
+code. Phases 2-6 are not built yet.
+
 **Phase 0: contract (half a day).** Add `"market": "US" | "IN"` (default `US`) and
 `"exchange": "NSE" | "BSE"` to `config.json`. In IN mode the money keys are read
 as INR (keep the `*_usd` names as accepted aliases so old configs still work, and

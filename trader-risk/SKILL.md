@@ -59,6 +59,20 @@ batch that is fine order by order but breaks a rule together is caught.
 Warnings do not block, but say them to the user: a LIVE account, a number
 sent as a number instead of a string, an advanced (bracket) order.
 
+## India (NSE/BSE)
+
+With `"market": "IN"` in the config, these also block:
+- a `notional` (rupee) order or a fractional `qty`: NSE/BSE trade whole shares
+- `exchange` other than NSE / BSE, or an F&O symbol (F&O is not supported yet)
+- `product` other than CNC, or MIS (intraday) without `"allow_intraday": true`
+- `type` other than market / limit / stop (SL-M) / stop_limit (SL), and
+  `time_in_force` other than day / ioc
+- a limit or stop price that is not a multiple of `tick_size` (default 0.01;
+  check the stock's tick with the broker)
+- a market order priced from a `trader/prices.json` whose `as_of` is not today
+
+All amounts are shown in rupees.
+
 ## Steps
 
 1. Make sure `trader/prices.json` is fresh if any order is a share count or

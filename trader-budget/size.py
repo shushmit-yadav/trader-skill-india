@@ -30,6 +30,10 @@ How the money is split:
                    prices; buys whole shares, then spends what is left one
                    share at a time on the stock furthest below its slice
 
+India ("market": "IN" in the config): rupees, whole shares always (NSE/BSE
+have no fractional or notional orders), and each order carries "exchange"
+(the config's, default NSE) and "product": "CNC" (delivery).
+
 Money that cannot be invested (every stock at its cap, or leftovers from
 whole shares) is reported as "left idle", never hidden.
 """
@@ -77,6 +81,10 @@ def load_config(path):
     if path and os.path.exists(path):
         cfg.update(read_json(path, "config"))
     return cfg
+
+
+def is_india(cfg):
+    return str(cfg.get("market", "US")).upper() == "IN"
 
 
 def parse_weights(data):
@@ -262,14 +270,17 @@ def size(rows, cfg, budget=None, prices=None, whole=None, cents=False, top=None)
         raise SizeError("no budget: pass --budget or set \"budget\" in trader/config.json")
     buf_pct = float(cfg.get("cash_buffer_pct", 10))
     cap_pct = float(cfg.get("max_position_pct", 25))
-    min_order = float(cfg.get("min_order_usd", 5) or 0)
+    min_order = float(cfg.get("min_order", cfg.get("min_order_usd", 5)) or 0)
     if not 0 <= buf_pct < 100:
         raise SizeError("cash_buffer_pct must be between 0 and 100")
     if not 0 < cap_pct <= 100:
         raise SizeError("max_position_pct must be above 0 and at most 100")
-    if whole is None:
+    if is_india(cfg):
+        whole = True
+    elif whole is None:
         whole = not cfg.get("fractional", True)
     prices = prices or {}
+    cur = "\u20b9" if is_india(cfg) else "$"
 
     keep, dropped = normalise(rows, cfg.get("blocked"), top)
     if not keep:
@@ -283,9 +294,10 @@ def size(rows, cfg, budget=None, prices=None, whole=None, cents=False, top=None)
     if whole:
         missing = [r["ticker"] for r in keep if not prices.get(r["ticker"])]
         if missing:
-            raise SizeError("whole shares need a price for: %s (add them to trader/prices.json, "
-                            "e.g. with trader-alerts: alerts.py quote %s --write)"
-                            % (", ".join(missing), " ".join(missing)))
+            how = ("from your INDmoney or Kite connector" if is_india(cfg)
+                   else "e.g. with trader-alerts: alerts.py quote %s --write" % " ".join(missing))
+            raise SizeError("whole shares need a price for: %s (add them to trader/prices.json, %s)"
+                            % (", ".join(missing), how))
 
     while True:
         live = [dict(r) for r in keep]
@@ -304,11 +316,11 @@ def size(rows, cfg, budget=None, prices=None, whole=None, cents=False, top=None)
             break
         worst = min(small, key=lambda r: (r["source_weight"], r["ticker"]))
         if whole and shares is not None and shares[worst["ticker"]] == 0 and prices.get(worst["ticker"], 0) > 0:
-            reason = ("one share costs $%s, more than its slice; it cannot be bought in whole shares"
-                      % _num(prices[worst["ticker"]]))
+            reason = ("one share costs %s%s, more than its slice; it cannot be bought in whole shares"
+                      % (cur, _num(prices[worst["ticker"]])))
         else:
-            reason = "its slice ($%s) is under your $%s minimum order" % (
-                _num(dollars[worst["ticker"]]), _num(min_order))
+            reason = "its slice (%s%s) is under your %s%s minimum order" % (
+                cur, _num(dollars[worst["ticker"]]), cur, _num(min_order))
         dropped.append({"ticker": worst["ticker"], "reason": reason})
         keep = [r for r in keep if r["ticker"] != worst["ticker"]]
         if not keep:
@@ -329,6 +341,8 @@ def size(rows, cfg, budget=None, prices=None, whole=None, cents=False, top=None)
         "budget": budget, "cash_buffer_pct": buf_pct, "cash_buffer": cash_buffer,
         "investable": investable, "max_position_pct": cap_pct, "cap": cap,
         "min_order_usd": min_order, "whole_shares": bool(whole),
+        "market": "IN" if is_india(cfg) else "US", "currency": cur,
+        "exchange": str(cfg.get("exchange") or "NSE").upper(),
         "positions": positions, "invested": invested,
         "idle": round(investable - invested, 2), "dropped": dropped,
     }
@@ -354,8 +368,11 @@ def orders_from(result, source=""):
         if source:
             why = "%s, copying %s" % (why, source)
         if p["capped"]:
-            why += "; capped at %s%% of the %s budget" % (_num(result["max_position_pct"]), money(result["budget"]))
+            why += "; capped at %s%% of the %s budget" % (_num(result["max_position_pct"]),
+                                                          money(result["budget"], result.get("currency", "$")))
         o = {"symbol": p["ticker"], "side": "buy"}
+        if result.get("market") == "IN":
+            o.update({"exchange": result["exchange"], "product": "CNC"})
         if result["whole_shares"]:
             o["qty"] = str(int(p["shares"]))
         else:
@@ -386,46 +403,51 @@ def write_orders(path, orders, result, cfg, source=""):
 
 # ---------------------------------------------------------------- report
 
-def money(x):
+def money(x, cur="$"):
     x = float(x)
     if abs(x - round(x)) < 0.005:
-        return "$" + "{:,.0f}".format(round(x))
-    return "$" + "{:,.2f}".format(x)
+        return cur + "{:,.0f}".format(round(x))
+    return cur + "{:,.2f}".format(x)
 
 
 def report(result, orders, source=""):
     r = result
+    cur = r.get("currency", "$")
+
+    def m(x):
+        return money(x, cur)
     lines = []
     if source:
         lines.append("Copying: %s" % source)
     lines.append("Budget %s, cash buffer %s%% = %s, investing %s, cap %s%% = %s per stock"
-                 % (money(r["budget"]), _num(r["cash_buffer_pct"]), money(r["cash_buffer"]),
-                    money(r["investable"]), _num(r["max_position_pct"]), money(r["cap"])))
+                 % (m(r["budget"]), _num(r["cash_buffer_pct"]), m(r["cash_buffer"]),
+                    m(r["investable"]), _num(r["max_position_pct"]), m(r["cap"])))
     lines.append("")
     has_price = any("price" in p for p in r["positions"])
-    head = "%-7s %-22s %8s %11s" % ("ticker", "name", "weight", "dollars")
+    head = "%-7s %-22s %8s %11s" % ("ticker", "name", "weight", "amount" if cur != "$" else "dollars")
     if has_price:
         head += " %10s %10s" % ("price", "shares")
     lines.append(head + "  note")
     for p in r["positions"]:
-        row = "%-7s %-22s %7.2f%% %11s" % (p["ticker"], (p["name"] or "")[:22], p["weight"], money(p["dollars"]))
+        row = "%-7s %-22s %7.2f%% %11s" % (p["ticker"], (p["name"] or "")[:22], p["weight"], m(p["dollars"]))
         if has_price:
-            row += " %10s %10s" % (money(p["price"]) if "price" in p else "", p.get("shares", ""))
+            row += " %10s %10s" % (m(p["price"]) if "price" in p else "", p.get("shares", ""))
         if p["capped"]:
             row += "  capped at %s%%" % _num(r["max_position_pct"])
         lines.append(row)
-    lines.append("%-7s %-22s %8s %11s" % ("", "invested", "", money(r["invested"])))
-    lines.append("%-7s %-22s %8s %11s" % ("", "cash buffer", "", money(r["cash_buffer"])))
-    lines.append("%-7s %-22s %8s %11s" % ("", "left idle", "", money(r["idle"])))
+    lines.append("%-7s %-22s %8s %11s" % ("", "invested", "", m(r["invested"])))
+    lines.append("%-7s %-22s %8s %11s" % ("", "cash buffer", "", m(r["cash_buffer"])))
+    lines.append("%-7s %-22s %8s %11s" % ("", "left idle", "", m(r["idle"])))
     if r["idle"] >= 1:
         lines.append("")
-        lines.append("Left idle %s: %s" % (money(r["idle"]), (
+        lines.append("Left idle %s: %s" % (m(r["idle"]), (
             "whole shares do not divide evenly" if r["whole_shares"]
             else "every stock is at its cap; add stocks or raise max_position_pct")))
     for d in r["dropped"]:
         lines.append("Dropped %s: %s" % (d["ticker"], d["reason"]))
     lines.append("")
-    lines.append("Proposed orders (place_stock_order arguments, nothing has been placed):")
+    lines.append("Proposed orders (%s, nothing has been placed):"
+                 % ("NSE/BSE delivery" if r.get("market") == "IN" else "place_stock_order arguments"))
     for o in orders:
         amount = ("notional \"%s\"" % o["notional"]) if "notional" in o else ("qty \"%s\"" % o["qty"])
         lines.append("  %s %s %s, %s, %s" % (o["side"], o["symbol"], amount, o["type"], o["time_in_force"]))

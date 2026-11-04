@@ -15,13 +15,23 @@ things around the one moment that matters, your yes:
   result    records what happened after the Allow once / Deny card:
             placed (with the broker's order id), denied, or failed.
   fill      adds a filled order to trader/portfolio.json as a tax lot.
+  simulate  paper mode: fills an approved order locally at the quote in
+            trader/prices.json (or its limit price) less estimated costs
+            ("sim_cost_pct", default 0.12), and books it into the portfolio.
+            This is how India paper trading works: NSE/BSE brokers have no
+            paper account.
   log       prints today's decisions.
+
+Connectors: "broker" in trader/config.json names an entry in connectors.json
+(alpaca, kite, indmoney, ...). An entry with an order tool gets the exact tool
+call with its field names; a read-only one (indmoney) gets a manual ticket.
 
     python3 ticket.py show                    # every order, READY or not
     python3 ticket.py show --index 1 --json   # one ticket as JSON
     python3 ticket.py approve --index 1 --reply "yes"
     python3 ticket.py result --index 1 --status placed --broker-id 61e6...
     python3 ticket.py fill --symbol AAPL --side buy --qty 3.6628 --price 341.27
+    python3 ticket.py simulate --index 1
     python3 ticket.py log
 
 Everything is written to trader/state/broker.json (append only).
@@ -39,6 +49,7 @@ ALPACA_FIELDS = ("symbol", "side", "qty", "notional", "type", "time_in_force", "
                  "stop_price", "trail_price", "trail_percent", "extended_hours", "client_order_id",
                  "order_class", "take_profit_limit_price", "stop_loss_stop_price",
                  "stop_loss_limit_price", "advanced_instructions")
+FP_FIELDS = ALPACA_FIELDS + ("exchange", "product")
 STRING_FIELDS = ("qty", "notional", "limit_price", "stop_price", "trail_price", "trail_percent",
                  "take_profit_limit_price", "stop_loss_stop_price", "stop_loss_limit_price")
 TIF_WORDS = {"day": "good for today", "gtc": "good until canceled", "opg": "at the open",
@@ -91,7 +102,7 @@ def rec_day(rec):
 
 def fingerprint(order):
     """Same function as trader-risk/check.py: identifies the exact order."""
-    core = {k: order[k] for k in ALPACA_FIELDS if k in order and order[k] is not None}
+    core = {k: order[k] for k in FP_FIELDS if k in order and order[k] is not None}
     blob = json.dumps(core, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
 
@@ -105,9 +116,39 @@ def _str_num(v):
     return str(v)
 
 
-def tool_input(order):
-    """The exact arguments for place_stock_order: Alpaca's parameter names,
-    numbers as strings (its signature types qty and notional as str)."""
+CONNECTORS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "connectors.json")
+
+
+def connector(cfg):
+    """The connectors.json entry for cfg["broker"] (None for ibkr or an unknown name)."""
+    name = str(cfg.get("broker", "alpaca")).lower()
+    table = read_json(CONNECTORS_PATH, "connectors.json", required=False) or {}
+    entry = table.get(name)
+    return dict(entry, name=name) if isinstance(entry, dict) else None
+
+
+def order_tool(cfg):
+    c = connector(cfg)
+    return ((c or {}).get("orders") or {}).get("tool") if c else ("place_stock_order" if cfg.get("broker", "alpaca") == "alpaca" else None)
+
+
+def tool_input(order, conn=None):
+    """The exact arguments for the connector's order tool. Default (Alpaca):
+    its parameter names, numbers as strings (place_stock_order types qty and
+    notional as str). A connector with a "fields" map gets its own names."""
+    spec = (conn or {}).get("orders") or {}
+    if spec.get("fields"):
+        out = dict(spec.get("constants") or {})
+        for k, dest in spec["fields"].items():
+            v = order.get(k)
+            if v is None:
+                continue
+            v = (spec.get("values") or {}).get(k, {}).get(str(v).lower(), v)
+            if dest in (spec.get("numbers") or []):
+                f = float(v)
+                v = int(f) if f == int(f) else f
+            out[dest] = v
+        return out
     out = {}
     for k in ALPACA_FIELDS:
         if k in order and order[k] is not None:
@@ -115,31 +156,40 @@ def tool_input(order):
     return out
 
 
-def _money(v):
+def _money(v, cur="$"):
     f = float(v)
     s = "{:,.2f}".format(f)
-    return "$" + (s[:-3] if s.endswith(".00") else s)
+    return cur + (s[:-3] if s.endswith(".00") else s)
 
 
 def plain(order):
     """BUY $1,250 of AAPL, market order, good for today"""
     side = str(order.get("side", "")).upper()
     sym = order.get("symbol", "?")
+    india = str(order.get("exchange", "")).upper() in ("NSE", "BSE")
+    if india:
+        sym = "%s on %s" % (sym, str(order["exchange"]).upper())
+        cur = "\u20b9"
+    else:
+        cur = "$"
     if order.get("notional") is not None:
-        what = "%s of %s" % (_money(order["notional"]), sym)
+        what = "%s of %s" % (_money(order["notional"], cur), sym)
     else:
         q = _str_num(order.get("qty"))
         what = "%s share%s of %s" % (q, "" if q == "1" else "s", sym)
     typ = str(order.get("type", "market"))
     if typ == "limit":
-        how = "limit order at %s" % _money(order.get("limit_price"))
+        how = "limit order at %s" % _money(order.get("limit_price"), cur)
     elif typ == "stop":
-        how = "stop order at %s" % _money(order.get("stop_price"))
+        how = "stop order at %s" % _money(order.get("stop_price"), cur)
     elif typ == "stop_limit":
-        how = "stop %s, limit %s" % (_money(order.get("stop_price")), _money(order.get("limit_price")))
+        how = "stop %s, limit %s" % (_money(order.get("stop_price"), cur), _money(order.get("limit_price"), cur))
     else:
         how = "%s order" % typ.replace("_", " ")
     tif = TIF_WORDS.get(str(order.get("time_in_force", "day")), order.get("time_in_force"))
+    if order.get("product"):
+        tif += ", %s" % {"CNC": "delivery (CNC)", "MIS": "intraday (MIS)"}.get(str(order["product"]).upper(),
+                                                                            order["product"])
     return "%s %s, %s, %s" % (side, what, how, tif)
 
 
@@ -232,24 +282,33 @@ def render(order, idx, total, cfg, risk, state, today):
     ready, label, rv = status_of(order, risk, state, today)
     broker = str(cfg.get("broker", "alpaca")).lower()
     paper = cfg.get("paper", True)
-    acct = "PAPER account" if paper else "LIVE ACCOUNT, REAL MONEY"
-    lines = ["ORDER %d of %d, %s, %s" % (idx, total, acct, "Interactive Brokers" if broker == "ibkr" else "Alpaca"),
-             "  " + plain(order)]
+    conn = connector(cfg)
+    sim = simulated(cfg)
+    acct = ("PAPER, simulated locally" if sim else "PAPER account") if paper else "LIVE ACCOUNT, REAL MONEY"
+    name = "Interactive Brokers" if broker == "ibkr" else (conn or {}).get("label", "Alpaca")
+    lines = ["ORDER %d of %d, %s, %s" % (idx, total, acct, name), "  " + plain(order)]
     if order.get("why"):
         lines.append("  why: " + order["why"])
     lines.append("  " + label)
     for w in (rv or {}).get("warnings", []):
         lines.append("  note: " + w)
-    if broker == "ibkr":
+    tool = order_tool(cfg)
+    if sim:
+        lines.append("  Nothing goes to a broker: after your yes, ticket.py simulate fills it at the quote")
+        lines.append("  in trader/prices.json less estimated costs and books it into trader/portfolio.json.")
+    elif broker == "ibkr":
         lines.append("  Claude drafts this with the Interactive Brokers connector. IBKR sends it to your")
         lines.append("  IBKR account, and it only goes to the market after you approve it there.")
-    else:
-        lines.append("  Claude will call place_stock_order with exactly:")
-        for l in json.dumps(tool_input(order), indent=2).splitlines():
+    elif tool:
+        lines.append("  Claude will call %s with exactly:" % tool)
+        for l in json.dumps(tool_input(order, conn), indent=2).splitlines():
             lines.append("    " + l)
+    else:
+        lines.append("  %s cannot place orders from Claude. Place it yourself in the %s app, exactly as above," % (name, name))
+        lines.append("  then record it: ticket.py result --index %d --status placed" % idx)
     if ready:
-        lines.append("  Reply \"yes\" to place this one order, or \"no\" to skip it.")
-        if broker != "ibkr":
+        lines.append("  Reply \"yes\" to %s this one order, or \"no\" to skip it." % ("simulate" if sim else "place"))
+        if tool and broker != "ibkr" and not sim:
             lines.append("  Claude's own card then asks again: Allow once places it, Deny stops it.")
     return "\n".join(lines), ready
 
@@ -258,8 +317,14 @@ def ticket_json(order, idx, cfg, risk, state, today):
     ready, label, rv = status_of(order, risk, state, today)
     return {"index": idx, "ready": ready, "status": label, "plain": plain(order),
             "fingerprint": fingerprint(order), "paper": bool(cfg.get("paper", True)),
-            "broker": cfg.get("broker", "alpaca"), "tool": "place_stock_order",
-            "tool_input": tool_input(order), "why": order.get("why", "")}
+            "broker": cfg.get("broker", "alpaca"), "simulated": simulated(cfg),
+            "tool": None if simulated(cfg) else order_tool(cfg),
+            "tool_input": tool_input(order, connector(cfg)), "why": order.get("why", "")}
+
+
+def simulated(cfg):
+    """India paper trading has no broker paper account, so it is simulated here."""
+    return bool(cfg.get("paper", True)) and str(cfg.get("market", "US")).upper() == "IN"
 
 
 # ---------------------------------------------------------------- fills -> lots
@@ -366,11 +431,17 @@ def cmd_approve(a):
     state.setdefault("orders", []).append(rec)
     write_json(a.state, state)
     print("Recorded your yes for order %d: %s." % (a.index, plain(order)))
-    if str(cfg.get("broker", "alpaca")).lower() == "ibkr":
+    tool = order_tool(cfg)
+    if simulated(cfg):
+        print("Paper mode: run ticket.py simulate --index %d to fill it locally." % a.index)
+    elif str(cfg.get("broker", "alpaca")).lower() == "ibkr":
         print("Now draft it with the Interactive Brokers connector; approve it in your IBKR account.")
+    elif not tool:
+        print("This connector is read-only: place it yourself in the app, exactly as on the ticket, then "
+              "ticket.py result --index %d --status placed" % a.index)
     else:
-        print("Now call place_stock_order with exactly:")
-        print(json.dumps(tool_input(order), indent=2))
+        print("Now call %s with exactly:" % tool)
+        print(json.dumps(tool_input(order, connector(cfg)), indent=2))
         print("Claude's card shows Allow once / Deny. Then: ticket.py result --index %d --status "
               "placed|denied|failed" % a.index)
     return 0
@@ -410,6 +481,47 @@ def cmd_result(a):
     elif a.status == "placed":
         print("When it fills, record it for trader-tax: ticket.py fill --symbol %s --side %s --qty Q --price P"
               % (rec["symbol"], rec["side"]))
+    return 0
+
+
+def sim_price(order, prices, cost_pct):
+    """Fill price for a simulated order: limit price, else the quote, plus or minus costs."""
+    typ = str(order.get("type", "market")).lower()
+    if typ == "limit":
+        p = float(order["limit_price"])
+    elif typ == "market":
+        p = prices.get(str(order.get("symbol", "")).upper())
+        if not p:
+            raise TicketError("no price for %s in trader/prices.json to simulate the fill" % order.get("symbol"))
+        p = float(p)
+    else:
+        raise TicketError("the simulator fills market and limit orders only, not %s" % typ)
+    k = 1 + cost_pct / 100.0 if order.get("side") == "buy" else 1 - cost_pct / 100.0
+    return round(p * k, 4)
+
+
+def cmd_simulate(a):
+    orders, cfg, risk, state, today = _load(a)
+    if not cfg.get("paper", True):
+        raise TicketError("simulate is for paper mode only; this config is LIVE (\"paper\": false)")
+    order = _pick(orders, a.index)
+    fp = fingerprint(order)
+    rec = latest(state, fp, today)
+    if not rec or rec.get("status") != "approved":
+        raise TicketError("order %d has no yes recorded today; approve it first" % a.index)
+    if order.get("qty") is None:
+        raise TicketError("the simulator needs a share qty, not a notional amount")
+    pdoc = read_json(a.prices, "prices", required=False) or {}
+    prices = {str(k).upper(): v for k, v in (pdoc.get("prices", pdoc) if isinstance(pdoc, dict) else {}).items()}
+    price = sim_price(order, prices, float(cfg.get("sim_cost_pct", 0.12)))
+    apply_fill(a.portfolio, cfg, rec["symbol"], rec["side"], order["qty"], price, today)
+    state["orders"].append({"at": now_iso(), "date": today, "index": a.index, "fingerprint": fp,
+                            "symbol": rec["symbol"], "side": rec["side"], "plain": rec["plain"],
+                            "status": "placed", "broker_order_id": "SIM-" + fp, "simulated": True,
+                            "filled_qty": str(order["qty"]), "filled_price": price})
+    write_json(a.state, state)
+    print("Simulated: %s, filled at %s per share incl. estimated costs. Booked into %s."
+          % (rec["plain"], price, a.portfolio))
     return 0
 
 
@@ -470,6 +582,11 @@ def main(argv=None):
     p.add_argument("--filled-qty")
     p.add_argument("--filled-price")
     p.add_argument("--portfolio", default="trader/portfolio.json")
+    p = sub.add_parser("simulate", help="paper mode: fill an approved order locally")
+    common(p)
+    p.add_argument("--index", type=int, required=True)
+    p.add_argument("--prices", default="trader/prices.json")
+    p.add_argument("--portfolio", default="trader/portfolio.json")
     p = sub.add_parser("fill", help="add a filled order to trader/portfolio.json")
     p.add_argument("--symbol", required=True)
     p.add_argument("--side", required=True, choices=["buy", "sell"])
@@ -488,7 +605,7 @@ def main(argv=None):
         return 1
     try:
         return {"show": cmd_show, "approve": cmd_approve, "decline": cmd_decline, "result": cmd_result,
-                "fill": cmd_fill, "log": cmd_log}[a.cmd](a)
+                "simulate": cmd_simulate, "fill": cmd_fill, "log": cmd_log}[a.cmd](a)
     except TicketError as e:
         print("ticket.py: %s" % e, file=sys.stderr)
         return 1

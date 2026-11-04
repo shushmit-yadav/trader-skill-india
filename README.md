@@ -104,6 +104,17 @@ An example: copying Berkshire Hathaway with $5,000.
 6. Every quarter: **`/trader-copycat`** diffs the new 13F against the last one,
    and **`/trader-rebalance`** proposes the trades to match it again.
 
+## India mode (NSE/BSE)
+
+Start from `trader-budget/config.india.example.json` (`"market": "IN"`). Budget,
+risk and broker then work in rupees and whole shares, with NSE/BSE order types
+(CNC delivery, market/limit/SL/SL-M). Any MCP connector can supply your
+portfolio and prices: INDmoney (read-only) and Zerodha Kite are listed in
+`trader-broker/connectors.json`, and others can be added there. Paper trading is
+simulated locally, because Indian brokers have no paper account. The rest of the
+India port (news, results, shareholding, insider trades, NSE alerts, tax, F&O)
+is planned in [INDIA_MARKET_PLAN.md](INDIA_MARKET_PLAN.md).
+
 ## The tools
 
 All standard-library Python. The data tools read public endpoints and are

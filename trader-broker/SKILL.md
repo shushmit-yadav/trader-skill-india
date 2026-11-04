@@ -108,6 +108,34 @@ IBKR as well. Set `"broker": "ibkr"` in `trader/config.json`, and size with
 `--whole-shares` if IBKR wants share counts. Set its tools that draft orders
 to Needs approval too.
 
+## Setup C: Indian brokers (any MCP connector) and paper simulation
+
+`"broker"` in `trader/config.json` names an entry in `connectors.json` next to
+this file. Each entry lists the connector's read tools (`reads`) and its order
+tool with a field map (`orders`), or `"orders": null` for a read-only
+connector. Adding another broker means adding an entry, not code.
+
+- **INDmoney** (`"broker": "indmoney"`): read-only. Use `networth_holdings`
+  (asset_type IND_STOCK) to build `trader/portfolio.json`
+  (`{"cash": N, "positions": [{"ticker": "TCS", "shares": 8, "lots": [{"id": "TCS-1", "date": "YYYY-MM-DD", "shares": 8, "cost": 24000}]}]}`),
+  and `lookup_ind_keys` then `get_indian_stocks_details` for `trader/prices.json`.
+  When live, a ticket is a manual one: the user places it in the INDmoney app,
+  then `ticket.py result --index N --status placed`.
+- **Zerodha Kite** (`"broker": "kite"`): `ticket.py` renders the exact
+  `place_order` call. Set that tool to Needs approval, never Always allow.
+  Check the tool names in `connectors.json` against the attached server first.
+- **Any other connector:** if its tool names do not match an entry, stop and
+  tell the user. Never guess a tool or its fields. An unknown broker name gets
+  a manual ticket.
+
+**Paper mode in India is simulated here**, because Indian brokers have no paper
+account. With `"market": "IN"` and `"paper": true`, after the user's yes run
+`ticket.py simulate --index N`. It fills at the limit price, or for a market
+order at the `trader/prices.json` quote, adjusted by `sim_cost_pct` (default
+0.12%, a rough estimate of STT, stamp duty and fees). It books the fill into
+`trader/portfolio.json`, and the same order cannot fill twice. Nothing reaches
+any broker.
+
 ## Steps, for each order
 
 1. `ticket.py show`. Only READY tickets go to the user. A ticket that is NOT

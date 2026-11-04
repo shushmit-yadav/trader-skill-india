@@ -27,6 +27,15 @@ What blocks an order:
                 placed today (trader/state/broker.json)
   daily limit   more than max_orders_per_day orders placed today
 
+India ("market": "IN" in the config): orders need a whole-share qty (no
+notional), an "exchange" of NSE or BSE (default from the config), a
+"product" of CNC (delivery; MIS intraday only with "allow_intraday": true),
+type market / limit / stop (SL-M) / stop_limit (SL), time_in_force day or
+ioc. F&O contracts are blocked. Prices must be dated today (prices.json
+"as_of"), and limit/stop prices must sit on the tick ("tick_size", default
+0.01). Amounts are rupees; min_order / max_order work as aliases of the
+*_usd keys.
+
 Exit code 0 when every order passes, 1 when any order is blocked.
 The verdicts go to trader/state/risk.json with a fingerprint of each order,
 so trader-broker only shows an order as ready if THIS exact order passed today.
@@ -48,12 +57,16 @@ DEFAULTS = {
 ALPACA_FIELDS = ("symbol", "side", "qty", "notional", "type", "time_in_force", "limit_price",
                  "stop_price", "trail_price", "trail_percent", "extended_hours", "client_order_id",
                  "order_class", "take_profit_limit_price", "stop_loss_stop_price",
-                 "stop_loss_limit_price", "advanced_instructions")
+                 "stop_loss_limit_price", "advanced_instructions", "exchange", "product")
 TYPES = {"market", "limit", "stop", "stop_limit", "trailing_stop"}
 TIFS = {"day", "gtc", "opg", "cls", "ioc", "fok"}
 OCC = re.compile(r"^[A-Z]{1,6}\d{6}[CP]\d{8}$")
 TICKER = re.compile(r"^[A-Z]{1,5}([.\-][A-Z]{1,2})?$")
 CENT = 0.005
+IN_TYPES = {"market", "limit", "stop", "stop_limit"}  # MARKET, LIMIT, SL-M, SL
+IN_TIFS = {"day", "ioc"}
+IN_SYMBOL = re.compile(r"^([A-Z0-9][A-Z0-9&\-]{0,19}|\d{6})$")  # NSE symbol (M&M, BAJAJ-AUTO) or BSE code
+IN_FNO = re.compile(r"\d{2}[A-Z]{3}.*(CE|PE|FUT)$")
 
 
 class RiskError(Exception):
@@ -86,8 +99,8 @@ def _f(x):
         return None
 
 
-def money(x):
-    return "$" + "{:,.2f}".format(float(x)).replace(".00", "")
+def _money(x, cur="$"):
+    return cur + "{:,.2f}".format(float(x)).replace(".00", "")
 
 
 def account(cfg, portfolio, prices):
@@ -117,7 +130,7 @@ def account(cfg, portfolio, prices):
         else:
             basis = sum(_f(l.get("cost")) or 0 for l in p.get("lots", []))
             values[t] = basis
-            warnings.append("no price for %s: valued at its cost basis %s" % (t, money(basis)))
+            warnings.append("no price for %s: valued at its cost basis %s" % (t, _money(basis)))
     return {"cash": cash, "shares": shares, "values": values}, warnings
 
 
@@ -130,10 +143,18 @@ def placed_today(state, today):
     return out
 
 
-def check(orders, cfg, portfolio=None, prices=None, state=None, today=None):
+def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, prices_as_of=None):
     """Pure function. Returns {"results": [...], "pass": n, "block": n, "warnings": [...]}."""
     c = dict(DEFAULTS)
     c.update(cfg or {})
+    for k in ("min_order", "max_order"):
+        if k in (cfg or {}):
+            c[k + "_usd"] = cfg[k]
+    india = str(c.get("market", "US")).upper() == "IN"
+    cur = "\u20b9" if india else "$"
+
+    def money(x):
+        return _money(x, cur)
     prices = {str(k).upper(): float(v) for k, v in (prices or {}).items() if _f(v)}
     today = today or datetime.date.today().isoformat()
     acct, top_warn = account(c, portfolio, prices)
@@ -174,7 +195,29 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None):
             reasons.append("format: unknown order type %r" % typ)
         if tif not in TIFS:
             reasons.append("format: unknown time_in_force %r" % tif)
-        if notional is not None and (typ != "market" or tif != "day"):
+        if india:
+            exch = str(o.get("exchange") or c.get("exchange") or "NSE").upper()
+            prod = str(o.get("product") or "CNC").upper()
+            if notional is not None:
+                reasons.append("format: NSE/BSE take a whole-share qty, not a rupee amount (notional)")
+            if qty is not None and _f(qty) and _f(qty) != int(_f(qty)):
+                reasons.append("format: qty must be whole shares on NSE/BSE, got %r" % qty)
+            if exch not in ("NSE", "BSE"):
+                reasons.append("asset: exchange must be NSE or BSE, got %r (F&O is not supported)" % exch)
+            if prod == "MIS" and not c.get("allow_intraday"):
+                reasons.append("format: product MIS is intraday; set \"allow_intraday\": true to allow it")
+            elif prod not in ("CNC", "MIS"):
+                reasons.append("format: product must be CNC (delivery) or MIS (intraday), got %r" % prod)
+            if typ not in IN_TYPES:
+                reasons.append("format: %r orders are not used on NSE/BSE (market, limit, stop, stop_limit)" % typ)
+            if tif not in IN_TIFS:
+                reasons.append("format: time_in_force on NSE/BSE is day or ioc, got %r" % tif)
+            tick = _f(c.get("tick_size")) or 0.01
+            for k in ("limit_price", "stop_price"):
+                v = _f(o.get(k))
+                if v and abs(v / tick - round(v / tick)) > 1e-6:
+                    reasons.append("format: %s %s is not a multiple of the %s tick" % (k, o[k], _num(tick)))
+        elif notional is not None and (typ != "market" or tif != "day"):
             reasons.append("format: a notional (dollar) order must be a market order with time_in_force day")
         if typ in ("limit", "stop_limit") and o.get("limit_price") is None:
             reasons.append("format: a %s order needs a limit_price" % typ)
@@ -187,7 +230,11 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None):
                          % (o.get("order_class") or "advanced_instructions"))
 
         # asset
-        if sym and OCC.match(sym.replace(" ", "")):
+        if india:
+            if sym and (IN_FNO.search(sym) or not IN_SYMBOL.match(sym)):
+                reasons.append("asset: %s does not look like an NSE symbol or BSE scrip code; "
+                               "cash equities only (no F&O)" % sym)
+        elif sym and OCC.match(sym.replace(" ", "")):
             if not c.get("allow_options"):
                 reasons.append("asset: %s is an option contract; options are off "
                                "(\"allow_options\": false)" % sym)
@@ -209,6 +256,9 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None):
             ref = _f(o.get("stop_price"))
         if ref is None:
             ref = prices.get(sym)
+            if ref and india and str(prices_as_of or "")[:10] != today:
+                reasons.append("price: prices.json is dated %s, not today; refresh the quotes before "
+                               "sizing a market order" % (str(prices_as_of)[:10] if prices_as_of else "nowhere"))
         if notional is not None and _f(notional):
             value = _f(notional)
         elif qty is not None and _f(qty):
@@ -295,6 +345,8 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None):
 
     return {
         "date": today,
+        "market": "IN" if india else "US",
+        "currency": cur,
         "paper": bool(c.get("paper", True)),
         "results": results,
         "pass": sum(1 for r in results if r["verdict"] == "PASS"),
@@ -328,7 +380,7 @@ def report(res):
             lines.append("        ~ " + x)
     lines.append("")
     lines.append("%d passed, %d blocked. Cash after the passed orders: %s (%s account)."
-                 % (res["pass"], res["block"], money(res["cash_after"]), "paper" if res["paper"] else "LIVE"))
+                 % (res["pass"], res["block"], _money(res["cash_after"], res.get("currency", "$")), "paper" if res["paper"] else "LIVE"))
     if res["block"]:
         lines.append("Blocked orders do not go to the broker. Fix the order or your rules, then check again.")
     else:
@@ -360,7 +412,7 @@ def main(argv=None):
         pdoc = read_json(a.prices, "prices", required=False) or {}
         prices = pdoc.get("prices", pdoc) if isinstance(pdoc, dict) else {}
         state = read_json(a.state, "broker state", required=False)
-        res = check(orders, cfg, portfolio, prices, state, a.today)
+        res = check(orders, cfg, portfolio, prices, state, a.today, pdoc.get("as_of"))
         if pdoc.get("as_of"):
             res["prices_as_of"] = pdoc["as_of"]
         if not a.no_write:

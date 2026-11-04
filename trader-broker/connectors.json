@@ -1,0 +1,34 @@
+{
+  "_note": "One entry per MCP connector. 'reads' names the tools Claude uses to fill trader/portfolio.json and trader/prices.json; 'orders' is how ticket.py renders an approved order (null = read-only, the user places it by hand). Tool names must match what the attached server actually exposes: if they differ, stop and ask, never guess.",
+  "alpaca": {
+    "label": "Alpaca",
+    "market": "US",
+    "reads": {"account": "get_account_info", "positions": "get_all_positions", "quote": "get_stock_latest_quote"},
+    "orders": {"tool": "place_stock_order"}
+  },
+  "kite": {
+    "label": "Zerodha Kite",
+    "market": "IN",
+    "reads": {"holdings": "get_holdings", "positions": "get_positions", "quote": "get_ltp", "margins": "get_margins"},
+    "orders": {
+      "tool": "place_order",
+      "constants": {"variety": "regular"},
+      "fields": {"symbol": "tradingsymbol", "exchange": "exchange", "side": "transaction_type", "qty": "quantity",
+                 "type": "order_type", "product": "product", "limit_price": "price", "stop_price": "trigger_price",
+                 "time_in_force": "validity"},
+      "values": {"side": {"buy": "BUY", "sell": "SELL"},
+                 "type": {"market": "MARKET", "limit": "LIMIT", "stop": "SL-M", "stop_limit": "SL"},
+                 "time_in_force": {"day": "DAY", "ioc": "IOC"}},
+      "numbers": ["quantity", "price", "trigger_price"]
+    },
+    "notes": "Self-hosted github.com/zerodha/kite-mcp-server. Tool names unverified: check them against the server before the first live order."
+  },
+  "indmoney": {
+    "label": "INDmoney",
+    "market": "IN",
+    "reads": {"resolve": "lookup_ind_keys", "holdings": "networth_holdings", "quote": "get_indian_stocks_details",
+              "ohlc": "get_indian_stocks_ohlc", "watchlist": "user_watchlist"},
+    "orders": null,
+    "notes": "Read-only. holdings: networth_holdings with asset_type IND_STOCK. Orders are shown as a manual ticket to enter in the INDmoney app."
+  }
+}

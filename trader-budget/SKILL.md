@@ -94,6 +94,20 @@ The first order it writes is
 Keep the weights to two decimals or more: weights already rounded to one
 decimal (30.7 / 23.9 / ...) can move a slice by a dollar.
 
+## India (NSE/BSE)
+
+Set `"market": "IN"` (start from `config.india.example.json`). Then amounts
+are rupees, sizing is always whole shares (NSE/BSE take no fractional or
+notional orders), and every order carries `"exchange"` (NSE by default) and
+`"product": "CNC"` (delivery). `min_order` / `max_order` are the rupee names
+for `min_order_usd` / `max_order_usd`.
+
+Prices are required. If an Indian connector is attached (see
+`trader-broker/connectors.json`), fetch each stock's last price with its
+`quote` tool and write `trader/prices.json` as
+`{"as_of": "<now, ISO UTC>", "source": "<connector>", "prices": {"RELIANCE": 1400.5}}`.
+Use the NSE symbol as the key. Never type a price from memory.
+
 ## Rules
 
 - Proposals only. This skill never calls a broker tool.
