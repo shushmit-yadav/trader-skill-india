@@ -179,6 +179,40 @@ shown as arithmetic plus set-off and never as a recommendation.
 bulk/block deals, filters by watch-list or person, and alerts once per filing.
 This is the Pelosi equivalent.
 
+**Phase 6: F&O (paper first).** New skill `trader-in-fno`, built only after phases
+1-4 are stable. Live trading stays off until paper mode has been reviewed end to end.
+
+- *Data:* option chain, greeks, OI, PCR, max pain, IV and derivative OHLC come from
+  the connector (INDmoney `get_indian_stocks_option_chain`,
+  `get_indian_stocks_details`, `get_indian_stocks_ohlc`; existing F&O positions
+  from `networth_holdings(asset_type=IND_STOCK)` `derivative_positions`). Lot
+  sizes, expiries and strikes are read from the connector or the exchange contract
+  master and are never hard-coded. SEBI/NSE/BSE change them often.
+- *Contract identity:* `underlying`, `expiry`, `strike`, `right` (`CE`/`PE`) or
+  `FUT`, `lot_size`, `exchange` (`NFO`/`BFO`) and the connector's id. Order
+  quantity = lots x lot size, and must be a whole number of lots.
+- *Payoff engine (pure, tested):* max profit, max loss, breakevens and payoff at
+  expiry for 1-4 legs. Risk uses max loss as the value of the order.
+- *Risk rules (defaults):* option buys and capped-loss spreads only. Naked short
+  options and short futures are blocked unless `allow_undefined_risk: true`. Limits
+  `max_fno_loss_per_trade`, `max_fno_exposure_pct` and `max_lots`. Limit orders
+  only (no market orders on options). Reject a stale chain, an expired contract,
+  or a leg priced outside the bid/ask.
+- *Margin:* use the connector's margin tool when it has one (Kite). Otherwise show
+  an "estimated, not broker-confirmed" figure and require a confirming "yes".
+- *Ticket:* the strategy is approved as one unit. Each leg is rendered as its own
+  order, hedge (buy) legs first, with a warning that the legs may fill
+  separately.
+- *Expiry:* alert N days before expiry. Warn that in-the-money stock F&O settles by
+  physical delivery and needs the full cash or shares. Paper positions are
+  marked to market daily and settle at the final settlement price.
+- *Tax:* F&O is non-speculative business income, not capital gains.
+  `trader-tax` reports P&L and turnover only and draws no tax conclusions.
+- *Costs:* STT on options (sell-side premium) and futures, exchange fees, stamp
+  duty, GST. **Verify** current rates, because they changed recently.
+- *Caveat in SKILL.md:* SEBI's studies show most individual F&O traders lose money.
+  Short options can lose more than the capital in the account.
+
 **Docs and repo:** a README section "India mode", the new skills added to `SKILLS` in
 `tests/test_repo.py` and to `.claude-plugin/plugin.json`, and each `SKILL.md`
 states its India caveats.
@@ -202,8 +236,14 @@ states its India caveats.
 - Tax: a 366-day hold is LTCG, the ₹1.25L exemption is applied once per FY, and no
   wash-sale flags appear in IN mode.
 - End to end: targets -> budget -> risk -> ticket(paper) using only fixtures.
+- F&O: payoff, max loss and breakevens for a long call, a bull call spread, an
+  iron condor and a naked short put. A quantity that isn't a whole number of lots
+  is rejected. A naked short is blocked by default. An expired contract or stale
+  chain is rejected. Paper expiry settles at the final settlement price. A
+  recorded INDmoney option-chain response parses correctly.
 
 ## 7. Out of scope for v1
 
-F&O and options, intraday MIS strategies, live order submission without a
-reviewed connector, mutual-fund portfolios, and tax filing (ITR) output.
+Live F&O orders until Phase 6 paper mode has been reviewed, intraday MIS
+strategies, live order submission without a reviewed connector, mutual-fund
+portfolios, and tax filing (ITR) output.
