@@ -19,7 +19,7 @@ order on its own. Paper trading is the default.
 Paste this into Claude:
 
 ```
-https://github.com/Jakeschincariol/trader-skill
+https://github.com/shushmit-yadav/trader-skill-india
 
 install skill
 ```
@@ -27,17 +27,17 @@ install skill
 Or as a plugin, in Claude Code:
 
 ```
-/plugin marketplace add Jakeschincariol/trader-skill
-/plugin install trader-skill@trader-skill
+/plugin marketplace add shushmit-yadav/trader-skill-india
+/plugin install trader-skill-india@trader-skill-india
 ```
 
 Claude Code namespaces plugin skills, so installed as a plugin they show up as
-`/trader-skill:trader-copycat` and so on. Copy the folders instead if you want
+`/trader-skill-india:trader-copycat` and so on. Copy the folders instead if you want
 plain `/trader-copycat`:
 
 ```bash
-git clone https://github.com/Jakeschincariol/trader-skill.git
-cp -r trader-skill/trader-* ~/.claude/skills/
+git clone https://github.com/shushmit-yadav/trader-skill-india.git
+cp -r trader-skill-india/trader-* ~/.claude/skills/
 ```
 
 Project-local instead of global: copy the same folders into your repo's
@@ -185,4 +185,4 @@ trader-rebalance/  SKILL.md, rebalance.py
 tests/             unittest suite + offline fixtures
 ```
 
-MIT. Made by [Jake Schincariol](https://opusjake.ai).
+MIT. India fork by [Shushmit Yadav](https://github.com/shushmit-yadav), based on [trader-skill](https://github.com/Jakeschincariol/trader-skill) by [Jake Schincariol](https://opusjake.ai).
