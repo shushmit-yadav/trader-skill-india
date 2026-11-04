@@ -87,8 +87,9 @@ Diwali Muhurat session (8 Nov 2026) is flagged, but its timings come from an
 NSE circular, so check it. 2027 holidays are not published yet, and the clock
 says so. Prices are rupees.
 
-Quotes: prefer the user's connector. Fetch last prices with its `quote` tool
-(see `trader-broker/connectors.json`) into `trader/prices.json`, then
+Quotes: prefer NSE's own connector (`cm_get_stock_quote`, see the `nse` entry
+in `trader-broker/connectors.json`), else another connector's `quote` tool.
+Write them into `trader/prices.json` (format in trader-budget's SKILL.md), then
 `alerts.py check --source file`. The tool warns if that file is not from
 today. `--source yahoo` asks Yahoo for `SYMBOL.NS` (`.BO` when
 `"exchange": "BSE"`). That source is unofficial and may rate-limit.

@@ -120,7 +120,8 @@ class Connectors(unittest.TestCase):
 
     def test_alpaca_unchanged_and_readonly_or_unknown_has_no_tool(self):
         self.assertEqual(ticket.order_tool({}), "place_stock_order")
-        for b in ("indmoney", "upstox", "ibkr"):
+        self.assertEqual(ticket.connector({"broker": "nse"})["reads"]["quote"], "cm_get_stock_quote")
+        for b in ("indmoney", "nse", "upstox", "ibkr"):
             self.assertIsNone(ticket.order_tool({"broker": b}), b)
 
     def test_plain_english(self):

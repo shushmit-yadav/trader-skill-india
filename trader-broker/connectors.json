@@ -23,6 +23,15 @@
     },
     "notes": "Self-hosted github.com/zerodha/kite-mcp-server. Tool names unverified: check them against the server before the first live order."
   },
+  "nse": {
+    "label": "NSE (NSEIL MCP)",
+    "market": "IN",
+    "reads": {"quote": "cm_get_stock_quote", "indices": "cm_get_live_indices", "movers": "cm_get_live_market_data",
+              "freshness": "cm_get_data_status", "bulk_quote": "get_bulk_quote", "history": "get_stock_history",
+              "corporate_actions": "get_corporate_actions", "resolve": "nse_lookup_symbol"},
+    "orders": null,
+    "notes": "Market data only, not a broker. cm-market (live, 1-5 min refresh, stale outside 09:15-15:30 IST): cm_get_stock_quote -> stock.lastTradedPrice, stock.preClosePrice, updatedAt (UTC). nse-bhavcopy (end of day, unadjusted prices; history max 3 months per call) tools are unverified: that server failed to connect on 2026-11-04."
+  },
   "indmoney": {
     "label": "INDmoney",
     "market": "IN",

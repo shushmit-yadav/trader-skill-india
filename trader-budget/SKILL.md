@@ -102,11 +102,14 @@ notional orders), and every order carries `"exchange"` (NSE by default) and
 `"product": "CNC"` (delivery). `min_order` / `max_order` are the rupee names
 for `min_order_usd` / `max_order_usd`.
 
-Prices are required. If an Indian connector is attached (see
-`trader-broker/connectors.json`), fetch each stock's last price with its
-`quote` tool and write `trader/prices.json` as
-`{"as_of": "<now, ISO UTC>", "source": "<connector>", "prices": {"RELIANCE": 1400.5}}`.
-Use the NSE symbol as the key. Never type a price from memory.
+Prices are required. Prefer NSE's own connector: for each stock call
+`cm_get_stock_quote` (cm-market) and write `trader/prices.json` as
+`{"as_of": "<its updatedAt>", "source": "nse", "prices": {"TCS": <stock.lastTradedPrice>},
+"detail": {"TCS": {"prev_close": <stock.preClosePrice>, "time": "<stock.latestTimestamp> IST"}}}`.
+With no NSE connector, use another Indian connector's `quote` tool from
+`trader-broker/connectors.json`. Use the NSE symbol as the key. Never type a
+price from memory. Outside 09:15-15:30 IST the quote is the last traded price,
+not a live one.
 
 ## Rules
 
