@@ -79,6 +79,20 @@ on these holidays, from nyse.com/markets/hours-calendars (read 2026-10-13):
 Daylight saving time is worked out in the tool, so it needs no time zone
 files. For any other year it says the holiday list is unknown.
 
+## India: the NSE clock
+
+`--market IN` (or `"market": "IN"` in `trader/config.json`) switches to NSE:
+09:15 to 15:30 IST, with the 2026 holidays from NSE's holiday master. The
+Diwali Muhurat session (8 Nov 2026) is flagged, but its timings come from an
+NSE circular, so check it. 2027 holidays are not published yet, and the clock
+says so. Prices are rupees.
+
+Quotes: prefer the user's connector. Fetch last prices with its `quote` tool
+(see `trader-broker/connectors.json`) into `trader/prices.json`, then
+`alerts.py check --source file`. The tool warns if that file is not from
+today. `--source yahoo` asks Yahoo for `SYMBOL.NS` (`.BO` when
+`"exchange": "BSE"`). That source is unofficial and may rate-limit.
+
 ## Steps
 
 1. Ask what to watch, in the user's words ("tell me if Apple drops under

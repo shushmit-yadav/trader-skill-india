@@ -148,7 +148,19 @@ simulation via `ticket.py simulate`, tested in `tests/test_india.py`. Simplified
 against the text below: the simulated fills are logged in
 `trader/state/broker.json` instead of a separate `paper_ledger.json`, and the
 INDmoney holdings-to-portfolio mapping is a SKILL.md instruction instead of
-code. Phases 2-6 are not built yet.
+code.
+
+Phase 2 is half built (2026-11-04). `alerts.py --market IN` has the NSE clock
+(09:15-15:30 IST, 2026 holidays pinned to NSE's holiday master, the Muhurat
+session flagged), rupee rings, `--source file` to alert from connector-written
+quotes, and Yahoo `.NS`/`.BO` as a fallback. **India news is blocked on its data
+source:** NSE and BSE refuse automated requests (403, or a timeout, unless the
+client poses as a browser, which this pack will not do), and Yahoo's headline
+RSS returns no items for `.NS` tickers. Options: an official or licensed
+announcements feed, a connector that exposes corporate announcements, or
+announcement files the user downloads and the tool parses. Phases 3-6 are not
+built yet, and they hit the same data-source question (results, shareholding,
+insider trades all live on NSE/BSE).
 
 **Phase 0: contract (half a day).** Add `"market": "US" | "IN"` (default `US`) and
 `"exchange": "NSE" | "BSE"` to `config.json`. In IN mode the money keys are read

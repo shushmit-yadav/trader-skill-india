@@ -113,7 +113,9 @@ portfolio and prices: INDmoney (read-only) and Zerodha Kite are listed in
 `trader-broker/connectors.json`, and others can be added there. Paper trading is
 simulated locally, because Indian brokers have no paper account. The rest of the
 India port (news, results, shareholding, insider trades, NSE alerts, tax, F&O)
-is planned in [INDIA_MARKET_PLAN.md](INDIA_MARKET_PLAN.md).
+is planned in [INDIA_MARKET_PLAN.md](INDIA_MARKET_PLAN.md). `trader-alerts` already knows the
+NSE clock (`alerts.py clock --market IN`) and can ring on prices your connector wrote
+(`--source file`).
 
 ## The tools
 

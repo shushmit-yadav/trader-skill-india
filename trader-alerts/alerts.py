@@ -33,6 +33,14 @@ Quotes (free, delayed, for alerts only, never for placing orders):
 NYSE calendar: the 2026 and 2027 holidays and 1:00 p.m. early closes as
 published at https://www.nyse.com/markets/hours-calendars (read 2026-10-13).
 Outside those years the clock says the holiday list is unknown.
+
+India (--market IN, or "market": "IN" in trader/config.json): the NSE clock,
+09:15 to 15:30 IST (UTC+05:30, no daylight saving), with the 2026 trading
+holidays from NSE's own holiday master (CM segment, read 2026-11-04). The
+Diwali Muhurat session is listed but its timings are set by NSE circular each
+year. Prices are in rupees. Quotes: --source file reads trader/prices.json,
+written by Claude from your INDmoney or Kite connector (the preferred way);
+--source yahoo asks Yahoo for SYMBOL.NS (or .BO with "exchange": "BSE").
 """
 
 import argparse
@@ -44,6 +52,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 UA = "Mozilla/5.0 (compatible; trader-skill-india/1.0; +https://github.com/shushmit-yadav/trader-skill-india)"
@@ -81,6 +90,41 @@ OPEN = datetime.time(9, 30)
 CLOSE = datetime.time(16, 0)
 EARLY = datetime.time(13, 0)
 
+# NSE capital market segment, https://www.nseindia.com/api/holiday-master?type=trading (read 2026-11-04)
+NSE_HOLIDAYS = {
+    "2026-01-15": "Municipal Corporation Election - Maharashtra",
+    "2026-01-26": "Republic Day",
+    "2026-02-15": "Mahashivratri",
+    "2026-03-03": "Holi",
+    "2026-03-21": "Id-Ul-Fitr (Ramadan Eid)",
+    "2026-03-26": "Shri Ram Navami",
+    "2026-03-31": "Shri Mahavir Jayanti",
+    "2026-04-03": "Good Friday",
+    "2026-04-14": "Dr. Baba Saheb Ambedkar Jayanti",
+    "2026-05-01": "Maharashtra Day",
+    "2026-05-28": "Bakri Id",
+    "2026-06-26": "Muharram",
+    "2026-08-15": "Independence Day",
+    "2026-09-14": "Ganesh Chaturthi",
+    "2026-10-02": "Mahatma Gandhi Jayanti",
+    "2026-10-20": "Dussehra",
+    "2026-11-08": "Diwali Laxmi Pujan",
+    "2026-11-10": "Diwali-Balipratipada",
+    "2026-11-24": "Prakash Gurpurb Sri Guru Nanak Dev",
+    "2026-12-25": "Christmas",
+}
+NSE_SPECIAL = {"2026-11-08": "Muhurat trading session (Diwali); timings are set by NSE circular"}
+NSE_YEARS = (2026,)
+NSE_OPEN = datetime.time(9, 15)
+NSE_CLOSE = datetime.time(15, 30)
+IST = datetime.timedelta(hours=5, minutes=30)
+MARKETS = {
+    "US": {"exchange": "NYSE", "city": "New York", "currency": "$", "holidays": NYSE_HOLIDAYS,
+           "years": CALENDAR_YEARS, "site": "nyse.com"},
+    "IN": {"exchange": "NSE", "city": "Mumbai", "currency": "\u20b9", "holidays": NSE_HOLIDAYS,
+           "years": NSE_YEARS, "site": "nseindia.com"},
+}
+
 
 class AlertError(Exception):
     pass
@@ -117,8 +161,12 @@ def eastern_to_utc(local):
     return local + datetime.timedelta(hours=5)
 
 
-def parse_now(text):
-    """ISO time -> naive UTC. A time without an offset is taken as New York time."""
+def to_local(utc, market="US"):
+    return utc.replace(tzinfo=None) + IST if market == "IN" else to_eastern(utc)
+
+
+def parse_now(text, market="US"):
+    """ISO time -> naive UTC. A time without an offset is the market's local time (New York or IST)."""
     if not text:
         return datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0, tzinfo=None)
     t = text.strip().replace("Z", "+00:00")
@@ -127,36 +175,46 @@ def parse_now(text):
     except ValueError:
         raise AlertError("--now wants an ISO time like 2026-10-13T09:31 (New York) or ...Z (UTC)")
     if dt.tzinfo is None:
-        return eastern_to_utc(dt)
+        return dt - IST if market == "IN" else eastern_to_utc(dt)
     return (dt - dt.utcoffset()).replace(tzinfo=None)
 
 
-def trading_day(d):
-    """(is_trading_day, reason). Weekends and the NYSE holiday list."""
+def trading_day(d, market="US"):
+    """(is_trading_day, reason). Weekends and the exchange's holiday list."""
+    m = MARKETS[market]
     if d.weekday() >= 5:
         return False, "weekend"
-    name = NYSE_HOLIDAYS.get(d.isoformat())
+    name = m["holidays"].get(d.isoformat())
     if name:
-        return False, "NYSE holiday: " + name
+        return False, "%s holiday: %s" % (m["exchange"], name)
     return True, ""
 
 
-def session(d):
-    """(open_time, close_time) in New York time, or None if closed all day."""
-    ok, _ = trading_day(d)
+def session(d, market="US"):
+    """(open_time, close_time) in local exchange time, or None if closed all day."""
+    ok, _ = trading_day(d, market)
     if not ok:
         return None
+    if market == "IN":
+        return NSE_OPEN, NSE_CLOSE
     return OPEN, (EARLY if d.isoformat() in NYSE_EARLY_CLOSE else CLOSE)
 
 
-def market_status(now_utc):
-    local = to_eastern(now_utc)
+def market_status(now_utc, market="US"):
+    m = MARKETS[market]
+    local = to_local(now_utc, market)
     d = local.date()
-    ok, reason = trading_day(d)
-    st = {"now_new_york": local.strftime("%Y-%m-%d %H:%M"), "date": d.isoformat(),
-          "weekday": local.strftime("%A"), "calendar_known": d.year in CALENDAR_YEARS,
-          "open": False, "reason": reason, "early_close": NYSE_EARLY_CLOSE.get(d.isoformat())}
-    s = session(d)
+    ok, reason = trading_day(d, market)
+    st = {"market": market, "exchange": m["exchange"], "city": m["city"], "currency": m["currency"],
+          "now_local": local.strftime("%Y-%m-%d %H:%M"), "date": d.isoformat(),
+          "weekday": local.strftime("%A"), "calendar_known": d.year in m["years"],
+          "open": False, "reason": reason,
+          "early_close": NYSE_EARLY_CLOSE.get(d.isoformat()) if market == "US" else None}
+    if market == "US":
+        st["now_new_york"] = st["now_local"]
+    if market == "IN" and d.isoformat() in NSE_SPECIAL:
+        st["special_session"] = NSE_SPECIAL[d.isoformat()]
+    s = session(d, market)
     if s:
         o, c = s
         st["opens"], st["closes"] = o.strftime("%H:%M"), c.strftime("%H:%M")
@@ -170,8 +228,9 @@ def market_status(now_utc):
     # next open
     nd = d if (s and local.time() < s[0]) else d + datetime.timedelta(days=1)
     for _ in range(15):
-        if session(nd):
-            st["next_open"] = "%s 09:30" % nd.isoformat()
+        nxt = session(nd, market)
+        if nxt:
+            st["next_open"] = "%s %s" % (nd.isoformat(), nxt[0].strftime("%H:%M"))
             break
         nd += datetime.timedelta(days=1)
     return st
@@ -183,9 +242,10 @@ def stooq_url(sym):
     return "https://stooq.com/q/l/?s=%s.us&f=sd2t2ohlcv&h&e=csv" % sym.lower().replace(".", "-")
 
 
-def yahoo_url(sym):
-    return "https://query1.finance.yahoo.com/v8/finance/chart/%s?range=1d&interval=1d" % (
-        sym.upper().replace(".", "-"))
+def yahoo_url(sym, suffix=""):
+    """suffix ".NS" (NSE) or ".BO" (BSE) for India; US share classes use a dash (BRK-B)."""
+    s = urllib.parse.quote(sym.upper()) + suffix if suffix else sym.upper().replace(".", "-")
+    return "https://query1.finance.yahoo.com/v8/finance/chart/%s?range=1d&interval=1d" % s
 
 
 def parse_stooq(text, sym):
@@ -244,7 +304,27 @@ def fetch(url, timeout=20):
         raise AlertError("could not reach %s: %s" % (url.split("/")[2], e.reason))
 
 
-def get_quotes(symbols, source="yahoo", offline=None, pause=PAUSE):
+def file_quotes(symbols, path, today):
+    """Quotes from a prices.json that Claude wrote from a broker connector."""
+    doc = _read(path, None)
+    if not doc:
+        raise AlertError("no %s: fetch quotes with your connector's quote tool and write it first" % path)
+    prices, detail = doc.get("prices", {}), doc.get("detail", {})
+    quotes, errors = {}, []
+    if str(doc.get("as_of", ""))[:10] != today:
+        errors.append("%s is from %s, not today: refresh it from your connector" % (path, doc.get("as_of") or "an unknown date"))
+    for sym in symbols:
+        sym = sym.upper()
+        if prices.get(sym) is None:
+            errors.append("no price for %s in %s" % (sym, path))
+            continue
+        d = detail.get(sym, {})
+        quotes[sym] = {"symbol": sym, "price": float(prices[sym]), "prev_close": d.get("prev_close"),
+                       "time": d.get("time") or doc.get("as_of", ""), "source": doc.get("source") or "file"}
+    return quotes, errors
+
+
+def get_quotes(symbols, source="yahoo", offline=None, pause=PAUSE, suffix=""):
     """{SYM: quote} and [errors]. One request per ticker, with a pause between."""
     quotes, errors = {}, []
     for i, sym in enumerate(symbols):
@@ -260,7 +340,7 @@ def get_quotes(symbols, source="yahoo", offline=None, pause=PAUSE):
             else:
                 if i and pause:
                     time.sleep(pause)
-                text = fetch(stooq_url(sym) if source == "stooq" else yahoo_url(sym))
+                text = fetch(stooq_url(sym) if source == "stooq" else yahoo_url(sym, suffix))
             quotes[sym] = parse_stooq(text, sym) if source == "stooq" else parse_yahoo(text, sym)
         except AlertError as e:
             errors.append(str(e))
@@ -328,6 +408,7 @@ def evaluate(rules, quotes, status, state, now_utc):
     state = json.loads(json.dumps(state or {}))
     rung = state.setdefault("rung", {})
     today = status["date"]
+    cur = status.get("currency", "$")
     rings = []
     for r in rules:
         validate(r)
@@ -335,8 +416,9 @@ def evaluate(rules, quotes, status, state, now_utc):
         typ = {"stop": "below", "target": "above"}.get(r["type"], r["type"])
         if typ == "opening_bell":
             if status["open"] and rung.get(rid, "")[:10] != today:
-                rings.append({"id": rid, "symbol": "", "message": "Opening bell: the NYSE is open (%s New York)%s."
-                              % (status["now_new_york"], (", early close at 1:00 p.m. today, "
+                rings.append({"id": rid, "symbol": "", "message": "Opening bell: the %s is open (%s %s)%s."
+                              % (status.get("exchange", "NYSE"), status.get("now_local", status.get("now_new_york")),
+                                 status.get("city", "New York"), (", early close at 1:00 p.m. today, "
                                                           + status["early_close"]) if status.get("early_close") else "")})
                 rung[rid] = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
             continue
@@ -350,8 +432,8 @@ def evaluate(rules, quotes, status, state, now_utc):
             if hit and rid not in rung:
                 word = "at or above" if typ == "above" else "at or below"
                 label = {"stop": "stop", "target": "target"}.get(r["type"], typ)
-                rings.append({"id": rid, "symbol": sym, "message": "%s %s $%.2f is %s your %s $%s%s."
-                              % (sym, "is" if status["open"] else "last", p, word, label, _n(r["price"]),
+                rings.append({"id": rid, "symbol": sym, "message": "%s %s %s%.2f is %s your %s %s%s%s."
+                              % (sym, "is" if status["open"] else "last", cur, p, word, label, cur, _n(r["price"]),
                                  (" (" + r["note"] + ")") if r.get("note") else "")})
                 rung[rid] = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
             elif not hit and rid in rung and r.get("rearm"):
@@ -364,8 +446,8 @@ def evaluate(rules, quotes, status, state, now_utc):
             want = r.get("direction")
             hit = abs(move) >= r["pct"] and (not want or (want == "up") == (move > 0))
             if hit and rung.get(rid, "")[:10] != today:
-                rings.append({"id": rid, "symbol": sym, "message": "%s moved %+.2f%% to $%.2f (from $%.2f)."
-                              % (sym, move, p, float(ref))})
+                rings.append({"id": rid, "symbol": sym, "message": "%s moved %+.2f%% to %s%.2f (from %s%.2f)."
+                              % (sym, move, cur, p, cur, float(ref))})
                 rung[rid] = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     state["last_check"] = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     return rings, state
@@ -397,20 +479,46 @@ def _dedupe(items):
     return out
 
 
+def market_of(a):
+    """--market, else "market" in trader/config.json, else US."""
+    m = getattr(a, "market", None) or (_read("trader/config.json", {}) or {}).get("market") or "US"
+    m = str(m).upper()
+    if m not in MARKETS:
+        raise AlertError("unknown market %r (US or IN)" % m)
+    return m
+
+
+def suffix_of(market):
+    if market != "IN":
+        return ""
+    exch = str((_read("trader/config.json", {}) or {}).get("exchange") or "NSE").upper()
+    return ".BO" if exch == "BSE" else ".NS"
+
+
+def quotes_for(a, syms, market, now):
+    if a.source == "file":
+        return file_quotes(syms, a.prices_in, to_local(now, market).date().isoformat())
+    return get_quotes(syms, a.source, a.offline, suffix=suffix_of(market))
+
+
 def cmd_clock(a):
-    st = market_status(parse_now(a.now))
+    mk = market_of(a)
+    st = market_status(parse_now(a.now, mk), mk)
     if a.json:
         print(json.dumps(st, indent=2))
     else:
-        print("New York %s (%s): NYSE %s, %s." % (st["now_new_york"], st["weekday"],
-                                                  "OPEN" if st["open"] else "closed", st["reason"]))
+        print("%s %s (%s): %s %s, %s." % (st["city"], st["now_local"], st["weekday"], st["exchange"],
+                                          "OPEN" if st["open"] else "closed", st["reason"]))
+        if st.get("special_session"):
+            print("Special session today: %s." % st["special_session"])
         if st.get("opens"):
             print("Today's session: %s to %s%s." % (st["opens"], st["closes"],
                                                     (" (early close: %s)" % st["early_close"]) if st.get("early_close") else ""))
         if not st["open"] and st.get("next_open"):
-            print("Next open: %s New York." % st["next_open"])
+            print("Next open: %s %s." % (st["next_open"], st["city"]))
         if not st["calendar_known"]:
-            print("Holiday list covers %s only: check nyse.com for this date." % " and ".join(map(str, CALENDAR_YEARS)))
+            print("Holiday list covers %s only: check %s for this date."
+                  % (" and ".join(map(str, MARKETS[mk]["years"])), MARKETS[mk]["site"]))
     return 0 if st["open"] else 1
 
 
@@ -418,8 +526,10 @@ def cmd_quote(a):
     syms = _dedupe([s.upper() for s in a.symbols] + (holdings(a) if a.holdings else []))
     if not syms:
         raise AlertError("which tickers? alerts.py quote AAPL KO, or --holdings")
-    now = parse_now(a.now)
-    quotes, errors = get_quotes(syms, a.source, a.offline)
+    mk = market_of(a)
+    now = parse_now(a.now, mk)
+    cur = MARKETS[mk]["currency"]
+    quotes, errors = quotes_for(a, syms, mk, now)
     if a.write and quotes:
         write_prices(a.write, quotes, now, a.source)
     if a.json:
@@ -430,8 +540,9 @@ def cmd_quote(a):
             if q:
                 chg = ""
                 if q.get("prev_close"):
-                    chg = " (%+.2f%% vs prev close $%.2f)" % (100.0 * (q["price"] / q["prev_close"] - 1), q["prev_close"])
-                print("%-6s $%.2f%s  %s  [%s]" % (s, q["price"], chg, q.get("time", ""), q["source"]))
+                    chg = " (%+.2f%% vs prev close %s%.2f)" % (100.0 * (q["price"] / q["prev_close"] - 1), cur,
+                                                                q["prev_close"])
+                print("%-6s %s%.2f%s  %s  [%s]" % (s, cur, q["price"], chg, q.get("time", ""), q["source"]))
         for e in errors:
             print("error: " + e)
         if a.write and quotes:
@@ -445,22 +556,23 @@ def cmd_check(a):
     if not doc or not doc.get("rules"):
         raise AlertError("no rules in %s: add one with alerts.py add --symbol AAPL --above 350" % a.rules)
     rules = doc["rules"]
-    now = parse_now(a.now)
-    status = market_status(now)
+    mk = market_of(a)
+    now = parse_now(a.now, mk)
+    status = market_status(now, mk)
     syms = _dedupe([str(r.get("symbol", "")).upper() for r in rules if r.get("type") != "opening_bell"])
-    quotes, errors = (get_quotes(syms, a.source, a.offline) if syms else ({}, []))
+    quotes, errors = (quotes_for(a, syms, mk, now) if syms else ({}, []))
     state = _read(a.state, {})
     rings, state = evaluate(rules, quotes, status, state, now)
     if not a.no_write:
         _write(a.state, state)
-        if quotes:
+        if quotes and a.source != "file":
             write_prices(a.prices_out, quotes, now, a.source)
     if a.json:
         print(json.dumps({"market": status, "rings": rings, "errors": errors,
                           "quotes": {s: q["price"] for s, q in quotes.items()}}, indent=2))
     else:
-        print("NYSE %s (%s New York, %s)." % ("OPEN" if status["open"] else "closed", status["now_new_york"],
-                                              status["reason"]))
+        print("%s %s (%s %s, %s)." % (status["exchange"], "OPEN" if status["open"] else "closed",
+                                      status["now_local"], status["city"], status["reason"]))
         for r in rings:
             print("ALERT " + r["message"])
         if not rings:
@@ -539,12 +651,16 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd")
 
     def net(p):
-        p.add_argument("--source", default="yahoo", choices=["yahoo", "stooq"])
+        p.add_argument("--market", choices=["US", "IN", "us", "in"], help="default: \"market\" in trader/config.json, else US")
+        p.add_argument("--source", default="yahoo", choices=["yahoo", "stooq", "file"],
+                       help="file = read --prices-in (quotes your connector wrote)")
+        p.add_argument("--prices-in", default="trader/prices.json")
         p.add_argument("--offline", metavar="DIR", help="read <source>-<TICKER>.json|csv files, no network")
         p.add_argument("--now", help="pretend it is this time (ISO; no offset = New York time)")
         p.add_argument("--json", action="store_true")
 
-    p = sub.add_parser("clock", help="is the NYSE open?")
+    p = sub.add_parser("clock", help="is the NYSE (or NSE) open?")
+    p.add_argument("--market", choices=["US", "IN", "us", "in"])
     p.add_argument("--now")
     p.add_argument("--json", action="store_true")
     p = sub.add_parser("quote", help="latest delayed quotes")

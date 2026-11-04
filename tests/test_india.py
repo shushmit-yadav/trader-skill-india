@@ -12,6 +12,7 @@ from _load import load, ROOT, FIX
 size = load("trader-budget", "size")
 check = load("trader-risk", "check")
 ticket = load("trader-broker", "ticket")
+alerts = load("trader-alerts", "alerts")
 
 TODAY = "2026-11-04"
 PRICES_PATH = os.path.join(FIX, "india", "prices.json")
@@ -182,6 +183,61 @@ class PaperFlow(unittest.TestCase):
         self.assertIn("simulate is for paper mode only",
                       self.t("simulate", "--index", "1", "--prices", self.p["prices.json"],
                              "--portfolio", self.p["portfolio.json"])[1])
+
+
+class NseClock(unittest.TestCase):
+    def st(self, ist):
+        return alerts.market_status(alerts.parse_now(ist, "IN"), "IN")
+
+    def test_holidays_match_nse_holiday_master(self):
+        import datetime
+        with open(os.path.join(FIX, "trader-alerts", "nse-holidays-2026.json")) as fh:
+            cm = json.load(fh)["CM"]
+        want = sorted(datetime.datetime.strptime(r["tradingDate"], "%d-%b-%Y").date().isoformat() for r in cm)
+        self.assertEqual(sorted(alerts.NSE_HOLIDAYS), want)
+        weekdays = [d for d in want if datetime.date.fromisoformat(d).weekday() < 5]
+        self.assertEqual(len(weekdays), 16)
+
+    def test_session_hours_in_ist(self):
+        self.assertEqual(alerts.parse_now("2026-11-04T09:15", "IN").isoformat(), "2026-11-04T03:45:00")
+        self.assertTrue(self.st("2026-11-04T09:15")["open"])
+        before = self.st("2026-11-04T09:14")
+        self.assertEqual((before["open"], before["reason"], before["next_open"]),
+                         (False, "before the open", "2026-11-04 09:15"))
+        self.assertEqual(self.st("2026-11-04T15:30")["reason"], "after the close")
+        self.assertEqual(self.st("2026-11-04T10:00")["currency"], "\u20b9")
+
+    def test_holidays_weekends_muhurat_and_unknown_years(self):
+        hol = self.st("2026-11-10T10:00")
+        self.assertEqual(hol["reason"], "NSE holiday: Diwali-Balipratipada")
+        self.assertEqual(hol["next_open"], "2026-11-11 09:15")
+        diwali = self.st("2026-11-08T18:00")
+        self.assertFalse(diwali["open"])
+        self.assertIn("Muhurat", diwali["special_session"])
+        self.assertEqual(self.st("2026-11-23T16:00")["next_open"], "2026-11-25 09:15")  # 24th is Gurpurb
+        self.assertFalse(self.st("2027-01-04T10:00")["calendar_known"])
+
+    def test_us_clock_is_untouched(self):
+        st = alerts.market_status(alerts.parse_now("2026-11-04T10:00"))
+        self.assertEqual((st["exchange"], st["now_new_york"], st["open"]), ("NYSE", "2026-11-04 10:00", True))
+
+
+class IndiaQuotes(unittest.TestCase):
+    def test_yahoo_symbols(self):
+        self.assertIn("/chart/RELIANCE.NS?", alerts.yahoo_url("reliance", ".NS"))
+        self.assertIn("/chart/M%26M.BO?", alerts.yahoo_url("M&M", ".BO"))
+
+    def test_connector_prices_file_and_rupee_rings(self):
+        q, errors = alerts.file_quotes(["TCS", "INFY"], PRICES_PATH, "2026-11-04")
+        self.assertEqual((q["TCS"]["price"], errors), (3000.0, ["no price for INFY in %s" % PRICES_PATH]))
+        stale = alerts.file_quotes(["TCS"], PRICES_PATH, "2026-11-05")[1]
+        self.assertIn("not today", stale[0])
+        now = alerts.parse_now("2026-11-04T10:00", "IN")
+        rings, _ = alerts.evaluate([{"id": "tcs", "type": "above", "symbol": "TCS", "price": 2950}], q,
+                                   alerts.market_status(now, "IN"), {}, now)
+        self.assertEqual(rings[0]["message"], "TCS is \u20b93000.00 is at or above your above \u20b92950.")
+        bell = alerts.evaluate([{"id": "bell", "type": "opening_bell"}], {}, alerts.market_status(now, "IN"), {}, now)[0]
+        self.assertEqual(bell[0]["message"], "Opening bell: the NSE is open (2026-11-04 10:00 Mumbai).")
 
 
 if __name__ == "__main__":
