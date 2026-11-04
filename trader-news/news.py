@@ -24,6 +24,16 @@ State: trader/state/news.json remembers what you have seen (30 days), so an
 item shows once. Offline: --offline DIR reads yahoo-<TICKER>.xml,
 sec-<FORM>-<CIK>.xml and company_tickers.json from DIR. The tests use it.
 
+India (--market IN, or "market": "IN" in trader/config.json): one IndianAPI
+request per stock, GET <base>/stock?name=<SYMBOL>, gives recent Livemint
+headlines and corporate actions (dividends, board meetings incl. results
+dates, AGMs, splits, bonus, rights). A headline shows only if it names one of
+your stocks (symbol or company name): the feed mixes in sector stories. Your
+key goes in INDIANAPI_KEY (never a file or the chat); the base URL is
+INDIANAPI_BASE or "indianapi_base" in the config (default
+https://stock.indianapi.in). Offline: stock-<SYMBOL>.json from DIR.
+IndianAPI is a third-party aggregator; its data comes "as is".
+
 Headlines are leads, not facts: open the story before acting, and treat
 nothing here as advice.
 """
@@ -39,6 +49,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -49,6 +60,10 @@ TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 PLACEHOLDER = "you@example.com"
 BROWSER_UA = "Mozilla/5.0 (compatible; trader-skill-india/1.0; +https://github.com/shushmit-yadav/trader-skill-india)"
 KEEP_DAYS = 30
+INDIANAPI = "https://stock.indianapi.in"
+LIVEMINT = "https://www.livemint.com"
+ACTIONS = {"dividend": "dividend", "boardMeetings": "board meeting", "annualGeneralMeeting": "shareholder meeting",
+           "splits": "stock split", "bonus": "bonus issue", "rights": "rights issue"}
 
 ITEMS_8K = {
     "1.01": "material agreement", "1.02": "agreement ended", "1.03": "bankruptcy",
@@ -120,7 +135,7 @@ class Fetcher(object):
         self.pause = pause
         self._last = 0.0
 
-    def get(self, url, name, sec=False):
+    def get(self, url, name, sec=False, headers=None):
         if self.offline:
             path = os.path.join(self.offline, name)
             if not os.path.isfile(path):
@@ -133,7 +148,8 @@ class Fetcher(object):
         if gap < self.pause:
             time.sleep(self.pause - gap)
         self._last = time.time()
-        headers = {"User-Agent": self.sec_ua if sec else BROWSER_UA, "Accept-Encoding": "gzip"}
+        headers = dict({"User-Agent": self.sec_ua if sec else BROWSER_UA, "Accept-Encoding": "gzip"},
+                       **(headers or {}))
         req = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
@@ -180,6 +196,7 @@ def parse_time(value):
     value = (value or "").strip()
     if not value:
         return None
+    value = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", value)  # 2026-10-27T07:48:51+0000
     try:
         d = email.utils.parsedate_to_datetime(value)
     except (TypeError, ValueError, IndexError):
@@ -244,23 +261,58 @@ def parse_sec_atom(data, ticker):
     return out
 
 
-def mention_patterns(watch):
+def parse_indianapi(data, ticker):
+    """IndianAPI /stock -> (company name, items): headlines (kept only if they name a
+    watched stock) and corporate actions (always about this stock)."""
+    try:
+        d = json.loads(data.decode("utf-8") if isinstance(data, bytes) else data)
+    except ValueError:
+        raise NewsError("IndianAPI sent something that is not JSON for %s" % ticker)
+    if not isinstance(d, dict) or "companyName" not in d:
+        raise NewsError("IndianAPI has no company for %s: %s" % (ticker, str(d.get("error") if isinstance(d, dict) else d)[:120]))
+    name = d.get("companyName")
+    out = []
+    for n in d.get("recentNews") or []:
+        link = n.get("url") or ""
+        if link.startswith("/"):
+            link = LIVEMINT + link
+        out.append({"id": "ia:news:%s" % (n.get("id") or link), "source": "Livemint", "kind": "headline",
+                    "ticker": ticker, "loose": True, "title": (n.get("headline") or "").strip(),
+                    "summary": n.get("summary") or "", "link": link, "time": parse_time(n.get("date"))})
+    for key, label in ACTIONS.items():
+        for a in (d.get("stockCorporateActionData") or {}).get(key) or []:
+            when = next((a.get(k) for k in ("boardMeetDate", "agmDate", "xdDate", "exDate", "recordDate",
+                                            "dateOfAnnouncement", "sortDate") if a.get(k)), "")
+            what = a.get("remarks") or a.get("purpose") or ""
+            title = "%s %s %s %s%s" % (ticker, label, "ex-date" if key == "dividend" else "on", when,
+                                        (": " + what) if what else "")
+            out.append({"id": "ia:%s:%s:%s:%s" % (key, ticker, when, what), "source": "IndianAPI",
+                        "kind": "action", "ticker": ticker, "title": title.strip(), "summary": "",
+                        "important": key in ("splits", "bonus", "rights"),
+                        "link": "",  # no per-action URL; a shared one would make dedupe merge them
+                        "time": parse_time(a.get("dateOfAnnouncement") or when)})
+    return name, out
+
+
+def mention_patterns(watch, india=False):
     pats = {}
     for t, name in watch.items():
         alts = [r"\(%s\)" % re.escape(t), r"\$%s\b" % re.escape(t),
                 r"\b(?:NYSE|NASDAQ|Nasdaq)\s*:\s*%s\b" % re.escape(t)]
+        if india:  # Indian headlines name symbols bare: "TCS, Infosys, Wipro"
+            alts.append(r"(?<![\w&-])%s(?![\w&-])" % re.escape(t))
         if name and len(name) >= 4:
             alts.append(r"\b%s\b" % re.escape(name).replace(r"\ ", r"[\s-]"))
         pats[t] = re.compile("|".join(alts))
     return pats
 
 
-def tag(items, watch):
+def tag(items, watch, india=False):
     """Which of your tickers each item touches, and why it matters."""
-    pats = mention_patterns(watch)
+    pats = mention_patterns(watch, india)
     for it in items:
         hay = "%s %s" % (it["title"], it.get("summary") or "")
-        touches = {it["ticker"]} if it["ticker"] in watch else set()
+        touches = {it["ticker"]} if it["ticker"] in watch and not it.get("loose") else set()
         for t, rx in pats.items():
             if rx.search(hay):
                 touches.add(t)
@@ -297,6 +349,21 @@ def fingerprint(it):
 
 
 # ---------------------------------------------------------------- the check
+
+def collect_india(fetcher, watch, base, key, errors):
+    """IndianAPI items for every watched stock; fills in company names for mention matching."""
+    items = []
+    for t in sorted(watch):
+        try:
+            name, got = parse_indianapi(fetcher.get("%s/stock?name=%s" % (base, urllib.parse.quote(t)),
+                                                    "stock-%s.json" % t, headers={"X-Api-Key": key or ""}), t)
+            if name and not watch.get(t):
+                watch[t] = name
+            items += got
+        except NewsError as exc:
+            errors.append("IndianAPI for %s: %s" % (t, exc))
+    return items
+
 
 def collect(fetcher, watch, state, sec=True, forms=("8-K",), count=10, errors=None):
     errors = [] if errors is None else errors
@@ -396,6 +463,7 @@ def main(argv=None):
     ap.add_argument("--no-sec", action="store_true", help="headlines only")
     ap.add_argument("--user-agent", help="SEC User-Agent: \"Your Name you@example.com\"")
     ap.add_argument("--config", default="trader/config.json")
+    ap.add_argument("--market", choices=["US", "IN", "us", "in"], help="default: \"market\" in the config, else US")
     ap.add_argument("--offline", metavar="DIR")
     ap.add_argument("--now", help="ISO time, for reproducible runs")
     ap.add_argument("--dry-run", action="store_true", help="do not update the state file")
@@ -415,6 +483,18 @@ def main(argv=None):
     now = parse_time(args.now) if args.now else _dt.datetime.now(_dt.timezone.utc)
     state = load_json(args.state) or {}
     errors = []
+    cfg = load_json(args.config) or {}
+    india = str(args.market or cfg.get("market") or "US").upper() == "IN"
+    if india:
+        key = os.environ.get("INDIANAPI_KEY")
+        if not key and not args.offline:
+            print("news: India news needs your IndianAPI key in INDIANAPI_KEY (set it in your shell, "
+                  "never in the chat or a file).", file=sys.stderr)
+            return 2
+        base = (os.environ.get("INDIANAPI_BASE") or cfg.get("indianapi_base") or INDIANAPI).rstrip("/")
+        items = collect_india(Fetcher(offline=args.offline), watch, base, key, errors)
+        items = dedupe([i for i in tag(items, watch, india=True) if i["touches"]])
+        return _finish(args, items, state, now, errors)
     ua = sec_user_agent(args.user_agent, args.config)
     sec = not args.no_sec
     if sec and not ua and not args.offline:
@@ -425,6 +505,10 @@ def main(argv=None):
     forms = [f.strip().upper() for f in args.forms.split(",") if f.strip()]
     items = collect(fetcher, watch, state, sec=sec, forms=forms, errors=errors)
     items = dedupe(tag(items, watch))
+    return _finish(args, items, state, now, errors)
+
+
+def _finish(args, items, state, now, errors):
     shown = select(items, state, now, hours=args.hours, show_all=args.all)
     if args.json:
         print(json.dumps({"checked": now.isoformat(), "items": _json_ready(shown),

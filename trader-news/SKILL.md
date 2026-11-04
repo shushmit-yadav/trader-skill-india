@@ -54,6 +54,24 @@ python3 "${CLAUDE_SKILL_DIR}/news.py" --help
 - **No predictions.** Report what was published. Never say what the stock
   will do next.
 
+## India (NSE/BSE)
+
+With `"market": "IN"` (or `--market IN`), news comes from IndianAPI: one
+request per stock for recent Livemint headlines plus corporate actions
+(dividends with ex-dates, board meetings including results dates, shareholder
+meetings, splits, bonus, rights). The feed mixes in sector stories, so a
+headline only shows if it names one of the user's stocks by symbol or company
+name. Corporate actions always show. SEC and Yahoo are skipped.
+
+Setup, once: the user gets a key from indianapi.in (a free plan exists) and
+sets it in their own shell, `export INDIANAPI_KEY="..."`. Never ask for the
+key in the chat, never write it to a file, and if they paste one, tell them to
+regenerate it in the IndianAPI dashboard. A paid plan has its own base URL:
+put it in `"indianapi_base"` in `trader/config.json`.
+
+IndianAPI is a third-party aggregator, not the exchange. Say so when relaying
+an item, and point to the company's NSE/BSE filing for anything that matters.
+
 ## Steps
 
 1. Run the check:

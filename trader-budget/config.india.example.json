@@ -11,6 +11,7 @@
   "paper": true,
   "sim_cost_pct": 0.12,
   "tick_size": 0.01,
+  "indianapi_base": "https://stock.indianapi.in",
   "blocked": [],
   "allow_intraday": false,
   "allow_margin": false,

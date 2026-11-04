@@ -153,14 +153,23 @@ code.
 Phase 2 is half built (2026-11-04). `alerts.py --market IN` has the NSE clock
 (09:15-15:30 IST, 2026 holidays pinned to NSE's holiday master, the Muhurat
 session flagged), rupee rings, `--source file` to alert from connector-written
-quotes, and Yahoo `.NS`/`.BO` as a fallback. **India news is blocked on its data
-source:** NSE and BSE refuse automated requests (403, or a timeout, unless the
-client poses as a browser, which this pack will not do), and Yahoo's headline
-RSS returns no items for `.NS` tickers. Options: an official or licensed
-announcements feed, a connector that exposes corporate announcements, or
-announcement files the user downloads and the tool parses. Phases 3-6 are not
-built yet, and they hit the same data-source question (results, shareholding,
-insider trades all live on NSE/BSE).
+quotes, and Yahoo `.NS`/`.BO` as a fallback. NSE and BSE refuse automated requests (403, or a timeout, unless the client
+poses as a browser, which this pack will not do), and Yahoo's headline RSS
+returns no items for `.NS` tickers.
+
+**Source chosen: IndianAPI (indianapi.in)**, a third-party aggregator. Each user
+brings their own key (`INDIANAPI_KEY`). Its terms allow commercial and
+non-commercial use, say nothing on redistribution, and give data "as is". Built
+on it (2026-11-04):
+- `news.py --market IN`: Livemint headlines that name a holding, plus corporate
+  actions (dividends, results board meetings, shareholder meetings, splits,
+  bonus, rights). This replaces the planned `trader-in-news` skill.
+- `trader-analyst/india.py`: quarterly results into `metrics.json`. This is the
+  Phase 3 analyst part, replacing the planned `trader-in-analyst` skill.
+
+IndianAPI does not cover named shareholders above 1% (copycat) or insider and
+bulk/block deals (insider tracker). Those still need another source. Its
+split/bonus/rights parsing has no recorded sample yet, because TCS had none.
 
 **Phase 0: contract (half a day).** Add `"market": "US" | "IN"` (default `US`) and
 `"exchange": "NSE" | "BSE"` to `config.json`. In IN mode the money keys are read

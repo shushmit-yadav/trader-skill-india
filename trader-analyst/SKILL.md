@@ -59,6 +59,32 @@ email. It refuses to call SEC without one.
   the business (investment marks, tax items) are inside it. The tool says so.
   Banks and insurers have no gross margin: blank, not zero.
 
+## India (NSE/BSE): india.py
+
+```bash
+python3 "${CLAUDE_SKILL_DIR}/india.py" TCS INFY --metrics trader/metrics.json
+```
+
+This reads quarterly results from IndianAPI (`historical_stats`,
+`quarter_results`): sales, operating profit, net profit and EPS per quarter,
+in rupees crore as reported. It writes the same `metrics.json` keys as
+`facts.py` (money in rupees, `"currency": "INR"`), so `trader-screener` rules
+work unchanged. Two differences matter when comparing:
+- `operating_margin` is OPM, before depreciation and other income, so it runs
+  higher than a US EBIT margin.
+- `gross_margin` is not reported, so it is null.
+
+Growth compares the latest quarter with the same quarter a year earlier.
+
+Setup, once: the user gets a key from indianapi.in (a free plan exists) and
+sets it in their own shell, `export INDIANAPI_KEY="..."`. Never ask for the
+key in the chat, never write it to a file, and if they paste one, tell them to
+regenerate it in the IndianAPI dashboard. A paid plan has its own base URL:
+put it in `"indianapi_base"` in `trader/config.json`.
+
+The numbers come from a third-party aggregator. Before anything rests on a
+figure, check it against the company's results filing on NSE/BSE.
+
 ## Steps
 
 1. Run it for the companies in question (or every ticker in

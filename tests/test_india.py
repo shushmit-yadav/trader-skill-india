@@ -13,6 +13,10 @@ size = load("trader-budget", "size")
 check = load("trader-risk", "check")
 ticket = load("trader-broker", "ticket")
 alerts = load("trader-alerts", "alerts")
+india = load("trader-analyst", "india")
+news = load("trader-news", "news")
+screen = load("trader-screener", "screen")
+IA = os.path.join(FIX, "indianapi")
 
 TODAY = "2026-11-04"
 PRICES_PATH = os.path.join(FIX, "india", "prices.json")
@@ -238,6 +242,86 @@ class IndiaQuotes(unittest.TestCase):
         self.assertEqual(rings[0]["message"], "TCS is \u20b93000.00 is at or above your above \u20b92950.")
         bell = alerts.evaluate([{"id": "bell", "type": "opening_bell"}], {}, alerts.market_status(now, "IN"), {}, now)[0]
         self.assertEqual(bell[0]["message"], "Opening bell: the NSE is open (2026-11-04 10:00 Mumbai).")
+
+
+class IndiaResults(unittest.TestCase):
+    def setUp(self):
+        self.r = india.analyse(india.fetch_quarters("TCS", IA))
+
+    def test_quarter_growth_margins_and_ttm(self):
+        q = self.r["rows"][0]
+        self.assertEqual((q["quarter"], q["end"], q["sales_cr"]), ("Sep 2026", "2026-09-30", 73188.0))
+        self.assertEqual((q["sales_yoy"], q["net_profit_yoy"], q["operating_margin"], q["net_margin"]),
+                         (11.2, 14.9, 25.7, 19.0))
+        self.assertEqual(self.r["ttm"], {"sales_cr": 283248.0, "net_profit_cr": 51858.0, "eps": 142.64})
+        self.assertIsNone(self.r["rows"][-1]["sales_yoy"])  # oldest quarter has no year-ago match
+
+    def test_metrics_row_feeds_the_screener(self):
+        row = india.metrics_row("TCS", self.r)
+        self.assertEqual((row["revenue_ttm"], row["currency"], row["period_end"]), (283248 * 10 ** 7, "INR", "2026-09-30"))
+        spec = {"rules": [{"metric": "revenue_growth_yoy", "op": ">=", "value": 10},
+                          {"metric": "operating_margin", "op": ">=", "value": 25}]}
+        self.assertTrue(screen.screen([row], spec)[0]["passed"])
+
+    def test_bad_response_and_missing_key(self):
+        with self.assertRaises(india.IndiaError):
+            india.analyse({"error": "Could not validate API key"})
+        old = os.environ.pop("INDIANAPI_KEY", None)
+        try:
+            with self.assertRaises(india.IndiaError) as e:
+                india.fetch_quarters("TCS")
+            self.assertIn("INDIANAPI_KEY", str(e.exception))
+        finally:
+            if old is not None:
+                os.environ["INDIANAPI_KEY"] = old
+
+
+class IndiaNews(unittest.TestCase):
+    def items(self, watch):
+        with open(os.path.join(IA, "stock-TCS.json"), "rb") as fh:
+            name, got = news.parse_indianapi(fh.read(), "TCS")
+        watch = dict(watch, TCS=name)
+        return [i for i in news.tag(got, watch, india=True) if i["touches"]]
+
+    def test_only_headlines_naming_a_holding_survive(self):
+        heads = [i["title"] for i in self.items({}) if i["kind"] == "headline"]
+        self.assertEqual(len(heads), 5)
+        self.assertFalse(any(h.startswith("Top dividend stocks") for h in heads))
+        self.assertTrue(all(i["link"].startswith("https://www.livemint.com/") for i in self.items({})
+                            if i["kind"] == "headline"))
+
+    def test_other_holdings_are_tagged_by_bare_symbol(self):
+        crash = next(i for i in self.items({"WIPRO": None}) if i["title"].startswith("IT stocks crash"))
+        self.assertEqual(crash["touches"], ["TCS"])  # "Wipro" is not the symbol WIPRO in upper case
+        rx = news.mention_patterns({"M&M": None}, india=True)["M&M"]
+        self.assertTrue(rx.search("Tata Motors, M&M lead auto gains"))
+        self.assertFalse(rx.search("SM&MX"))
+
+    def test_corporate_actions_show_once(self):
+        d = tempfile.mkdtemp()
+        try:
+            argv = ["--market", "IN", "--tickers", "TCS", "--offline", IA, "--now", "2026-10-28T00:00:00Z",
+                    "--hours", "720", "--state", os.path.join(d, "news.json"), "--json"]
+            code, out = run(news, argv)
+            got = json.loads(out)["items"]
+            self.assertEqual(code, 0)
+            self.assertIn("TCS board meeting on 2026-10-08: Quarterly Results & Interim Dividend",
+                          [i["title"] for i in got])
+            self.assertEqual(len(got), 6)
+            code, out = run(news, argv)
+            self.assertEqual((code, json.loads(out)["items"]), (1, []))
+        finally:
+            shutil.rmtree(d)
+
+    def test_needs_a_key_online(self):
+        old = os.environ.pop("INDIANAPI_KEY", None)
+        try:
+            code, out = run(news, ["--market", "IN", "--tickers", "TCS", "--dry-run"])
+            self.assertEqual(code, 2)
+            self.assertIn("INDIANAPI_KEY", out)
+        finally:
+            if old is not None:
+                os.environ["INDIANAPI_KEY"] = old
 
 
 if __name__ == "__main__":

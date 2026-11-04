@@ -115,7 +115,9 @@ simulated locally, because Indian brokers have no paper account. The rest of the
 India port (news, results, shareholding, insider trades, NSE alerts, tax, F&O)
 is planned in [INDIA_MARKET_PLAN.md](INDIA_MARKET_PLAN.md). `trader-alerts` already knows the
 NSE clock (`alerts.py clock --market IN`) and can ring on prices your connector wrote
-(`--source file`).
+(`--source file`). With an IndianAPI key in `INDIANAPI_KEY`, `trader-news` watches Indian
+headlines and corporate actions (`news.py --market IN`) and `trader-analyst` reads quarterly
+results into the screener (`india.py TCS --metrics trader/metrics.json`).
 
 ## The tools
 

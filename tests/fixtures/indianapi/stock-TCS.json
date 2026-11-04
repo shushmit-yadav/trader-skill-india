@@ -1,0 +1,776 @@
+{
+ "companyName": "Tata Consultancy Services",
+ "industry": "Software & Programming",
+ "currentPrice": {
+  "BSE": "2436.00",
+  "NSE": "2436.00"
+ },
+ "percentChange": "-2.52",
+ "stockCorporateActionData": {
+  "bonus": [],
+  "dividend": [
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.12.0000 per share(1200%)Second Interim Dividend",
+    "recordDate": "2026-10-14",
+    "xdDate": "2026-10-14",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 12,
+    "percentage": 1200,
+    "dateOfAnnouncement": "2026-09-22",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2026-10-14"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.12.0000 per share(1200%)Interim Dividend",
+    "recordDate": "2026-07-15",
+    "xdDate": "2026-07-15",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 12,
+    "percentage": 1200,
+    "dateOfAnnouncement": "2026-06-22",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2026-07-15"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.31.0000 per share(3100%)Final Dividend",
+    "recordDate": "2026-05-25",
+    "xdDate": "2026-05-25",
+    "interimOrFinal": "Final",
+    "instrumentType": 5,
+    "value": 31,
+    "percentage": 3100,
+    "dateOfAnnouncement": "2026-04-09",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2026-05-25"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.11.0000 per share(1100%)Third Interim Dividend",
+    "recordDate": "2026-01-17",
+    "xdDate": "2026-01-16",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 11,
+    "percentage": 1100,
+    "dateOfAnnouncement": "2025-12-23",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2026-01-16"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.46.0000 per share(4600%)Special Dividend",
+    "recordDate": "2026-01-17",
+    "xdDate": "2026-01-16",
+    "interimOrFinal": "Special",
+    "instrumentType": 5,
+    "value": 46,
+    "percentage": 4600,
+    "dateOfAnnouncement": "2025-12-24",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2026-01-16"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.11.0000 per share(1100%)Second Interim Dividend",
+    "recordDate": "2025-10-15",
+    "xdDate": "2025-10-15",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 11,
+    "percentage": 1100,
+    "dateOfAnnouncement": "2025-09-22",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2025-10-15"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.11.0000 per share(1100%)Third Interim Dividend",
+    "recordDate": "2025-07-16",
+    "xdDate": "2025-07-16",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 11,
+    "percentage": 1100,
+    "dateOfAnnouncement": "2025-06-27",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2025-07-16"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.30.0000 per share(3000%)Final Dividend",
+    "recordDate": "2025-06-04",
+    "xdDate": "2025-06-04",
+    "interimOrFinal": "Final",
+    "instrumentType": 5,
+    "value": 30,
+    "percentage": 3000,
+    "dateOfAnnouncement": "2025-04-11",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2025-06-04"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.10.0000 per share(1000%)Third Interim Dividend",
+    "recordDate": "2025-01-17",
+    "xdDate": "2025-01-17",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 10,
+    "percentage": 1000,
+    "dateOfAnnouncement": "2024-12-31",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2025-01-17"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.66.0000 per share(6600%)Special Dividend",
+    "recordDate": "2025-01-17",
+    "xdDate": "2025-01-17",
+    "interimOrFinal": "Special",
+    "instrumentType": 5,
+    "value": 66,
+    "percentage": 6600,
+    "dateOfAnnouncement": "2025-01-09",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2025-01-17"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.10.0000 per share(1000%)Second Interim Dividend",
+    "recordDate": "2024-10-18",
+    "xdDate": "2024-10-18",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 10,
+    "percentage": 1000,
+    "dateOfAnnouncement": "2024-09-30",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2024-10-18"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.10.0000 per share(1000%)Interim Dividend",
+    "recordDate": "2024-07-20",
+    "xdDate": "2024-07-19",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 10,
+    "percentage": 1000,
+    "dateOfAnnouncement": "2024-06-28",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2024-07-19"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.28.0000 per share(2800%)Final Dividend",
+    "recordDate": "2024-05-16",
+    "xdDate": "2024-05-16",
+    "interimOrFinal": "Final",
+    "instrumentType": 5,
+    "value": 28,
+    "percentage": 2800,
+    "dateOfAnnouncement": "2024-04-12",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2024-05-16"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.9.0000 per share(900%)Third Interim Dividend",
+    "recordDate": "2024-01-19",
+    "xdDate": "2024-01-19",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 9,
+    "percentage": 900,
+    "dateOfAnnouncement": "2023-12-29",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2024-01-19"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.18.0000 per share(1800%)Special Dividend",
+    "recordDate": "2024-01-19",
+    "xdDate": "2024-01-19",
+    "interimOrFinal": "Special",
+    "instrumentType": 5,
+    "value": 18,
+    "percentage": 1800,
+    "dateOfAnnouncement": "2024-01-11",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2024-01-19"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.9.0000 per share(900%)Second Interim Dividend",
+    "recordDate": "2023-10-19",
+    "xdDate": "2023-10-19",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 9,
+    "percentage": 900,
+    "dateOfAnnouncement": "2023-09-29",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2023-10-19"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.9.0000 per share(900%)Interim Dividend",
+    "recordDate": "2023-07-20",
+    "xdDate": "2023-07-20",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 9,
+    "percentage": 900,
+    "dateOfAnnouncement": "2023-06-30",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2023-07-20"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.24.0000 per share(2400%)Final Dividend",
+    "recordDate": "2023-06-15",
+    "xdDate": "2023-06-15",
+    "interimOrFinal": "Final",
+    "instrumentType": 5,
+    "value": 24,
+    "percentage": 2400,
+    "dateOfAnnouncement": "2023-04-12",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2023-06-15"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.8.0000 per share(800%)Third Interim Dividend",
+    "recordDate": "2023-01-17",
+    "xdDate": "2023-01-16",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 8,
+    "percentage": 800,
+    "dateOfAnnouncement": "2022-12-30",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2023-01-16"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.67.0000 per share(6700%)Special Dividend",
+    "recordDate": "2023-01-17",
+    "xdDate": "2023-01-16",
+    "interimOrFinal": "Special",
+    "instrumentType": 5,
+    "value": 67,
+    "percentage": 6700,
+    "dateOfAnnouncement": "2023-01-09",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2023-01-16"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.8.0000 per share (800%) Second Interim Dividend",
+    "recordDate": "2022-10-18",
+    "xdDate": "2022-10-17",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 8,
+    "percentage": 800,
+    "dateOfAnnouncement": "2022-10-10",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2022-10-17"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.8.0000 per share(800%)Interim Dividend",
+    "recordDate": "2022-07-16",
+    "xdDate": "2022-07-14",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 8,
+    "percentage": 800,
+    "dateOfAnnouncement": "2022-06-30",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2022-07-14"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.22.0000 per share(2200%)Final Dividend",
+    "recordDate": "2022-05-26",
+    "xdDate": "2022-05-25",
+    "interimOrFinal": "Final",
+    "instrumentType": 5,
+    "value": 22,
+    "percentage": 2200,
+    "dateOfAnnouncement": "2022-04-11",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2022-05-25"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.7.0000 per share (700%) Third Interim Dividend",
+    "recordDate": "2022-01-20",
+    "xdDate": "2022-01-19",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 7,
+    "percentage": 700,
+    "dateOfAnnouncement": "2021-12-31",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2022-01-19"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.7.0000 per share(700%)Second Interim Dividend",
+    "recordDate": "2021-10-19",
+    "xdDate": "2021-10-14",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 7,
+    "percentage": 700,
+    "dateOfAnnouncement": "2021-09-30",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2021-10-14"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.7.0000 per share(700%)Interim Dividend",
+    "recordDate": "2021-07-16",
+    "xdDate": "2021-07-15",
+    "interimOrFinal": "Interim",
+    "instrumentType": 5,
+    "value": 7,
+    "percentage": 700,
+    "dateOfAnnouncement": "2021-06-30",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2021-07-15"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Rs.15.0000 per share(1500%)Final Dividend",
+    "recordDate": "2021-05-27",
+    "xdDate": "2021-05-25",
+    "interimOrFinal": "Final",
+    "instrumentType": 5,
+    "value": 15,
+    "percentage": 1500,
+    "dateOfAnnouncement": "2021-04-12",
+    "bookClosureStartDate": "",
+    "bookClosureEndDate": "",
+    "sortDate": "2021-05-25"
+   }
+  ],
+  "rights": [],
+  "splits": [],
+  "annualGeneralMeeting": [
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "dateOfAnnouncement": "2026-05-05",
+    "recordDate": "",
+    "agmDate": "2026-06-09",
+    "purpose": "AGM"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "dateOfAnnouncement": "2025-05-02",
+    "recordDate": "",
+    "agmDate": "2025-06-19",
+    "purpose": "AGM"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "dateOfAnnouncement": "2025-03-26",
+    "recordDate": "",
+    "agmDate": "2025-04-26",
+    "purpose": "POM"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "dateOfAnnouncement": "2024-05-13",
+    "recordDate": "",
+    "agmDate": "2024-05-31",
+    "purpose": "AGM"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Buy Back of Shares",
+    "dateOfAnnouncement": "2023-11-16",
+    "recordDate": "",
+    "agmDate": "2023-11-25",
+    "purpose": "Others"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "dateOfAnnouncement": "2023-10-17",
+    "recordDate": "",
+    "agmDate": "2023-11-17",
+    "purpose": "POM"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "dateOfAnnouncement": "2023-04-12",
+    "recordDate": "",
+    "agmDate": "2023-06-29",
+    "purpose": "AGM"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "dateOfAnnouncement": "2023-01-13",
+    "recordDate": "",
+    "agmDate": "2023-02-14",
+    "purpose": "POM"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "dateOfAnnouncement": "2022-05-19",
+    "recordDate": "",
+    "agmDate": "2022-06-09",
+    "purpose": "AGM"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "dateOfAnnouncement": "2022-03-21",
+    "recordDate": "",
+    "agmDate": "2022-04-19",
+    "purpose": "POM"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "dateOfAnnouncement": "2022-01-14",
+    "recordDate": "",
+    "agmDate": "2022-02-15",
+    "purpose": "POM"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "dateOfAnnouncement": "2021-05-19",
+    "recordDate": "",
+    "agmDate": "2021-06-10",
+    "purpose": "AGM"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "Buy Back of Shares",
+    "dateOfAnnouncement": "2022-02-14",
+    "recordDate": "2022-02-23",
+    "agmDate": "",
+    "purpose": "Others"
+   }
+  ],
+  "boardMeetings": [
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2026-10-08",
+    "purpose": "Quarterly Results & Interim Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2026-07-09",
+    "purpose": "Quarterly Results & Interim Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2026-04-09",
+    "purpose": "Audited Results & Final Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2026-01-12",
+    "purpose": "Quarterly Results & Interim Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2025-10-09",
+    "purpose": "Quarterly Results & Interim Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2025-04-10",
+    "purpose": "Audited Results & Final Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2025-01-09",
+    "purpose": "Quarterly Results & 3rd Interim Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2024-10-10",
+    "purpose": "Quarterly Results & 2nd Interim Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2024-07-11",
+    "purpose": "Quarterly Results & Interim Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2024-04-12",
+    "purpose": "Audited Results & Final Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2024-01-11",
+    "purpose": "Quarterly Results & Interim Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2023-10-11",
+    "purpose": "Qtr Results, Interim Dividend & Buy Back"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2023-07-12",
+    "purpose": "Quarterly Results & Interim Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2023-04-12",
+    "purpose": "Audited Results & Final Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2023-01-09",
+    "purpose": "Quarterly Results & 3rd Interim Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2022-10-10",
+    "purpose": "Quarterly Results & Interim Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2022-07-08",
+    "purpose": "Quarterly Results & Interim Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2022-04-11",
+    "purpose": "Audited Results & Final Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2022-01-12",
+    "purpose": "Qtr Results, Interim Dividend & Buy Back"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2021-10-08",
+    "purpose": "Quarterly Results & 2nd Interim Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2021-07-08",
+    "purpose": "Quarterly Results & Interim Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2021-04-12",
+    "purpose": "Audited Results & Final Dividend"
+   },
+   {
+    "tickerId": "S0003051",
+    "companyName": "Tata Consultancy Services",
+    "remarks": "",
+    "boardMeetDate": "2021-01-08",
+    "purpose": "Quarterly Results & 3rd Interim Dividend"
+   }
+  ]
+ },
+ "recentNews": [
+  {
+   "id": 11793085342244,
+   "headline": "Top dividend stocks to buy: PTC India, CESC, Vedanta, Coal India, HPCL offer up to 24% yield. Check full list here",
+   "date": "2026-10-27T07:48:51+0000",
+   "url": "/market/stock-market-news/top-dividend-stocks-to-buy-ptc-india-cesc-vedanta-coal-india-hpcl-offer-up-to-24-yield-check-full-list-here-11793085342244.html",
+   "summary": "Axis Securities' dividend-yield report highlights PTC India at 24% and CESC at 10% among small-cap stocks. Vedanta and Coal India each yielded 7% among large caps, while HPCL led the PSU category at 7%. Dividend yield can fluctuate and should not be treated alone as an investment measure."
+  },
+  {
+   "id": 11793077366586,
+   "headline": "IT stocks crash! Infosys, TCS, Wipro, HCL Tech - Nifty IT tanks over 2% today, biggest sectoral loser - What lies ahead?",
+   "date": "2026-10-27T05:36:49+0000",
+   "url": "/market/stock-market-news/it-stocks-crash-infosys-tcs-wipro-hcl-tech-nifty-it-tanks-over-2-today-biggest-sectoral-loser-what-lies-ahead-11793077366586.html",
+   "summary": "Indian IT stocks fell sharply on October 27, with the Nifty IT index down 2.3%, as investors weighed AI-driven disruption, global uncertainty and elevated valuations. Brokerages see potential for recovery and a valuation re-rating, but say it depends on earnings growth."
+  },
+  {
+   "id": 11792937073756,
+   "headline": "Indian IT companies see business in policing AI agents",
+   "date": "2026-10-26T03:30:25+0000",
+   "url": "/industry/infotech/indian-it-companies-see-business-in-policing-ai-agents-11792937073756.html",
+   "summary": "Tata Consultancy Services, Cognizant, HCLTech, and Tech Mahindra have each stated that managing AI agents and governing their use are emerging as new business opportunities"
+  },
+  {
+   "id": 11792729456440,
+   "headline": "Top stocks to buy: IT stocks soar! TCS, Infosys, HCL Tech, Wipro - Nifty IT up over 3% today, jumps 22% from July low",
+   "date": "2026-10-23T05:04:05+0000",
+   "url": "/market/stock-market-news/top-stocks-to-buy-it-stocks-soar-tcs-infosys-hcl-tech-wipro-nifty-it-up-over-3-today-jumps-22-from-july-low-11792729456440.html",
+   "summary": "Indian IT stocks rallied after stronger-than-expected September-quarter results eased concerns about demand and AI disruption. The Nifty IT index rose as much as 3.3%, though analysts say sustained gains depend on revenue growth, earnings delivery and AI spending.&nbsp;"
+  },
+  {
+   "id": 11792658281082,
+   "headline": "IT majors look beyond backend ops to AI strategy advice",
+   "date": "2026-10-23T00:00:38+0000",
+   "url": "/industry/infotech/ai-strategy-of-indian-it-companies-11792658281082.html",
+   "summary": "HCL Technologies, Wipro, and Tech Mahindra are doubling down on advising clients on AI deployment"
+  },
+  {
+   "id": 11792493065831,
+   "headline": "TCS, Wipro turn to mid-market clients as AI erodes demand from large customers",
+   "date": "2026-10-21T10:59:53+0000",
+   "url": "/companies/news/tcs-and-wipro-join-indian-its-mid-market-onslaught-amid-ai-pressures-11792493065831.html",
+   "summary": "TCS and Wipro join Accenture, Cognizant and HCLTech in sharpening their focus on mid-market clients. While Accenture, Cognizant and HCLTech have set up dedicated business units to target this segment, TCS and Wipro have so far only announced plans to step up their focus on such customers."
+  },
+  {
+   "id": 11792400657616,
+   "headline": "Mint Explainer: What makes a cloud sovereign?",
+   "date": "2026-10-19T10:21:05+0000",
+   "url": "/technology/tech-news/mint-explainer-what-makes-a-cloud-sovereign-11792400657616.html",
+   "summary": "As AI transforms computing infrastructure into a strategic asset, India is building a sovereign-cloud policy\u2014raising the question of whether local data storage is enough without full control over physical hardware, encryption, and jurisdiction."
+  },
+  {
+   "id": 11792327351170,
+   "headline": "Is the worst of AI deflation over? Depends on which IT boss you ask",
+   "date": "2026-10-19T06:28:12+0000",
+   "url": "/companies/news/indian-it-companies-ai-revenue-deflation-tcs-hcltech-wipro-11792327351170.html",
+   "summary": "India's leading IT services companies disagree on how long AI-driven revenue deflation will persist, highlighting uncertainty over the industry's growth outlook."
+  },
+  {
+   "id": 11792385645179,
+   "headline": "Indian IT giants' H-1B visa registrations fall amid Trump's crackdown; Infosys, Cognizant, TCS report fewer entries",
+   "date": "2026-10-19T05:06:39+0000",
+   "url": "/companies/news/indian-it-giants-h-1b-visa-registrations-fall-amid-trumps-crackdown-infosys-cognizant-tcs-report-fewer-entries-11792385645179.html",
+   "summary": "H-1B registrations by Infosys, TCS and Cognizant fell sharply for FY2027 amid higher visa costs and a wage-weighted selection system. The figures reflect fresh entries in the annual cap selection process, rather than total H-1B employment."
+  },
+  {
+   "id": 11792135221836,
+   "headline": "Battered Indian IT stocks rally as AI fears ease and global tech sells off",
+   "date": "2026-10-16T11:53:59+0000",
+   "url": "/market/stock-market-news/battered-indian-it-stocks-rally-as-ai-fears-ease-and-global-tech-sells-off-11792135221836.html",
+   "summary": "AI stocks have come under pressure in recent days amid concerns that slowing revenue growth, rising infrastructure costs and tighter financing conditions could undermine lofty valuations."
+  }
+ ],
+ "_fixture": "trimmed https://stock.indianapi.in/stock?name=TCS, fetched 2026-11-04"
+}
