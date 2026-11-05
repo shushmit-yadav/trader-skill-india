@@ -32,6 +32,16 @@
     "orders": null,
     "notes": "Market data only, not a broker. cm-market (live, 1-5 min refresh, stale outside 09:15-15:30 IST): cm_get_stock_quote -> stock.lastTradedPrice, stock.preClosePrice, updatedAt (UTC). nse-bhavcopy (end of day, unadjusted prices; history max 3 months per call) tools are unverified: no call has succeeded yet. Both servers connect intermittently (HTTP 404 from NSE's side, 2026-11-04/05): if a call fails, say so and fall back to the next quote source (indmoney, then Yahoo .NS); never reuse an old price as if it were fresh."
   },
+  "dalalos": {
+    "label": "DalalOS",
+    "market": "IN",
+    "reads": {"quote": "get_stock_quote", "batch_quote": "get_batch_quotes", "resolve": "search_stocks",
+              "insider_trades": "get_insider_trades", "bulk_block_deals": "get_bulk_block_deals",
+              "shareholding": "get_shareholding", "corporate_actions": "get_corporate_actions",
+              "upcoming_results": "get_upcoming_results", "financials": "get_financials"},
+    "orders": null,
+    "notes": "Market data only, cannot trade. Checked 2026-11-05: get_stock_quote (EOD from NSE bhavcopy: data.price, prev_close, week52 as_of), get_insider_trades (SEBI PIT from BSE SDD + Form C; trade date window; coverage_note), get_bulk_block_deals (can be stale: check 'stale'), get_shareholding (quarterly %; named holders are institutions above 1% only, no individuals). One call at a time: parallel calls are refused (concurrency_limited). Uses the user's monthly DalalOS credits."
+  },
   "indmoney": {
     "label": "INDmoney",
     "market": "IN",
