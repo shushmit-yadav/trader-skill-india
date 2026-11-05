@@ -117,7 +117,9 @@ is planned in [INDIA_MARKET_PLAN.md](INDIA_MARKET_PLAN.md). `trader-alerts` alre
 NSE clock (`alerts.py clock --market IN`) and can ring on prices your connector wrote
 (`--source file`). With an IndianAPI key in `INDIANAPI_KEY`, `trader-news` watches Indian
 headlines and corporate actions (`news.py --market IN`) and `trader-analyst` reads quarterly
-results into the screener (`india.py TCS --metrics trader/metrics.json`).
+results into the screener (`india.py TCS --metrics trader/metrics.json`). `trader-rebalance` and
+`trader-tax` have an India mode too: whole-share NSE orders, the April-March financial year,
+STCG/LTCG set-off and the Rs 1.25 lakh LTCG exemption, and no wash-sale rule.
 
 ## The tools
 

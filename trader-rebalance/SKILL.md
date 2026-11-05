@@ -58,6 +58,15 @@ python3 "${CLAUDE_SKILL_DIR}/rebalance.py" --json
 - **Untracked** holdings (not in the targets) are left alone and listed,
   unless the user asks to sell them with `--sell-untracked`.
 
+## India (NSE/BSE)
+
+With `"market": "IN"`, amounts are rupees and every trade is whole shares.
+Each order carries `exchange` and `"product": "CNC"`, and sells still come
+first. `min_order` / `max_order` are the rupee names for the `*_usd` limits.
+Sale proceeds settle T+1. If the user's broker does not credit them for
+same-day buys, place the buys the next trading day. Prices come from the NSE
+or INDmoney connector (see trader-budget's SKILL.md).
+
 ## Steps
 
 1. Refresh prices: trader-alerts `alerts.py quote --holdings --write`.

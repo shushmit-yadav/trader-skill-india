@@ -199,6 +199,8 @@ across companies, outputs `targets.json`, and diffs quarter over quarter. Caveat
 for the user: it only shows stakes above 1%, it is quarterly and lagged, and it is
 not a full portfolio.
 
+**Phase 4 is built (2026-11-05):** `rebalance.py` and `lots.py` have an India mode (see their SKILL.md files). Gain harvesting (booking LTCG up to the exemption) is not built.
+
 **Phase 4: maintenance.** `rebalance.py` in IN mode: whole shares, sells first,
 T+1 cash caveat. `lots.py` in IN mode: FY Apr-Mar, the >12-month term, the LTCG
 exemption tracker, a set-off summary, wash sales disabled, and tax-loss harvesting

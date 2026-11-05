@@ -59,6 +59,21 @@ purchase dates and costs. Never invent a cost basis.
   `trader/orders.json` and the loss sales it has logged. It cannot see an IRA,
   a spouse's account or another broker, and those count too. Say so.
 
+## India (listed shares, `"market": "IN"`)
+
+- **Long term (LTCG)** means held more than 12 months; otherwise short term (STCG).
+- **The year is the financial year,** April to March. `report` shows the FY's
+  recorded sales after Indian set-off: a short-term loss can offset STCG and
+  then LTCG, a long-term loss only LTCG, and the rest carries forward. It also
+  shows the Rs 1.25 lakh LTCG exemption used and left.
+- **India has no wash-sale rule,** so `harvest` and `sell` check none and
+  `wash` says so. Still tell the user that selling and immediately rebuying
+  can be questioned as a sham transaction.
+- **Harvest orders** carry `exchange` and `"product": "CNC"`.
+- **Not handled:** the 31 Jan 2018 grandfathering of old lots, tax at slab,
+  surcharge and cess, intraday (speculative) gains, and F&O (business income).
+  Say so if one applies, and send the user to a chartered accountant.
+
 ## Steps
 
 1. Refresh prices, then `lots.py report --lots`. Show gains and losses by

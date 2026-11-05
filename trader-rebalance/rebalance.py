@@ -58,11 +58,11 @@ def read_json(path, what, required=True):
         raise RebalanceError("%s is not valid JSON: %s" % (path, e))
 
 
-def money(x):
+def money(x, cur="$"):
     x = float(x)
     sign = "-" if x < -0.004 else ""
     s = "{:,.2f}".format(abs(x))
-    return sign + "$" + (s[:-3] if s.endswith(".00") else s)
+    return sign + cur + (s[:-3] if s.endswith(".00") else s)
 
 
 def fmt_qty(x):
@@ -125,14 +125,23 @@ def plan(portfolio, prices, weights, cfg, band=None, sell_untracked=False):
     """Pure function: the drift table and the proposed trades."""
     c = dict(DEFAULTS)
     c.update(cfg or {})
+    india = str(c.get("market", "US")).upper() == "IN"
+    cur = "\u20b9" if india else "$"
+    for k in ("min_order", "max_order"):  # rupee-friendly aliases
+        if k in c:
+            c[k + "_usd"] = c[k]
+
+    def m(x):
+        return money(x, cur)
     band = float(c["rebalance_band_pct"] if band is None else band)
     cash = float((portfolio or {}).get("cash", 0) or 0)
     held = holdings_of(portfolio)
     need = sorted(set(held) | set(weights), key=lambda t: (-weights.get(t, 0.0), t))
     missing = [t for t in need if not prices.get(t)]
     if missing:
-        raise RebalanceError("no price for %s: add to trader/prices.json (trader-alerts: alerts.py quote %s --write)"
-                             % (", ".join(missing), " ".join(missing)))
+        raise RebalanceError("no price for %s: add to trader/prices.json (%s)" % (", ".join(missing), (
+            "from your NSE or INDmoney connector" if india else "trader-alerts: alerts.py quote %s --write"
+            % " ".join(missing))))
     value = {t: held.get(t, 0.0) * prices[t] for t in need}
     total = cash + sum(value.values())
     if total <= 0:
@@ -140,9 +149,10 @@ def plan(portfolio, prices, weights, cfg, band=None, sell_untracked=False):
     buf = total * float(c["cash_buffer_pct"]) / 100.0
     cap = total * float(c["max_position_pct"]) / 100.0
     target = capped_targets(weights, total - buf, cap)
-    whole = not c.get("fractional", True)
+    whole = india or not c.get("fractional", True)  # NSE/BSE: whole shares only
     min_o, max_o = float(c.get("min_order_usd") or 0), float(c.get("max_order_usd") or 0)
 
+    venue = {"exchange": str(c.get("exchange") or "NSE").upper(), "product": "CNC"} if india else {}
     rows, sells, buys, notes = [], [], [], []
     for t in need:
         tracked = t in weights
@@ -180,7 +190,7 @@ def plan(portfolio, prices, weights, cfg, band=None, sell_untracked=False):
         p = prices[s["ticker"]]
         usd = s["usd"]
         if max_o and usd > max_o + EPS and not s["all"]:
-            notes.append("%s sell cut to your %s max order; run again after it fills" % (s["ticker"], money(max_o)))
+            notes.append("%s sell cut to your %s max order; run again after it fills" % (s["ticker"], m(max_o)))
             usd = max_o
         if s["all"]:
             qty = s["qty"]
@@ -190,11 +200,11 @@ def plan(portfolio, prices, weights, cfg, band=None, sell_untracked=False):
             qty = min(qty, held[s["ticker"]])
         if qty <= EPS or qty * p < min_o - EPS:
             notes.append("%s sell of %s is under your %s minimum order: skipped"
-                         % (s["ticker"], money(qty * p), money(min_o)))
+                         % (s["ticker"], m(qty * p), m(min_o)))
             continue
         cash_after += qty * p
-        orders.append({"symbol": s["ticker"], "side": "sell", "qty": fmt_qty(qty), "type": "market",
-                       "time_in_force": "day", "why": s["why"], "_usd": round(qty * p, 2)})
+        orders.append(dict({"symbol": s["ticker"], "side": "sell", "qty": fmt_qty(qty), "type": "market",
+                            "time_in_force": "day", "why": s["why"], "_usd": round(qty * p, 2)}, **venue))
 
     spendable = max(cash_after - buf, 0.0)
     want = sum(b["usd"] for b in buys)
@@ -202,33 +212,33 @@ def plan(portfolio, prices, weights, cfg, band=None, sell_untracked=False):
     if want > spendable + EPS:
         scale = spendable / want if want else 0.0
         notes.append("buys scaled to %.0f%%: only %s is free above your %s cash buffer"
-                     % (100 * scale, money(spendable), money(buf)))
+                     % (100 * scale, m(spendable), m(buf)))
     for b in buys:
         p = prices[b["ticker"]]
         usd = b["usd"] * scale
         if max_o and usd > max_o + EPS:
-            notes.append("%s buy cut to your %s max order; run again after it fills" % (b["ticker"], money(max_o)))
+            notes.append("%s buy cut to your %s max order; run again after it fills" % (b["ticker"], m(max_o)))
             usd = max_o
         if whole:
             qty = math.floor(usd / p + EPS)
             if qty < 1 or qty * p < min_o - EPS:
                 notes.append("%s buy of %s does not reach one whole share or your minimum: skipped"
-                             % (b["ticker"], money(usd)))
+                             % (b["ticker"], m(usd)))
                 continue
             o = {"symbol": b["ticker"], "side": "buy", "qty": str(int(qty)), "_usd": round(qty * p, 2)}
         else:
             usd = math.floor(usd + EPS)
             if usd < min_o - EPS or usd < 1:
-                notes.append("%s buy of %s is under your %s minimum order: skipped" % (b["ticker"], money(usd), money(min_o)))
+                notes.append("%s buy of %s is under your %s minimum order: skipped" % (b["ticker"], m(usd), m(min_o)))
                 continue
             o = {"symbol": b["ticker"], "side": "buy", "notional": str(int(usd)), "_usd": float(usd)}
-        o.update({"type": "market", "time_in_force": "day", "why": b["why"]})
+        o.update(dict({"type": "market", "time_in_force": "day", "why": b["why"]}, **venue))
         orders.append(o)
 
     spent = sum(o["_usd"] for o in orders if o["side"] == "buy")
     return {"account_value": round(total, 2), "cash": round(cash, 2), "cash_buffer": round(buf, 2),
             "cap": round(cap, 2), "band": band, "rows": rows, "orders": orders, "notes": notes,
-            "cash_after": round(cash_after - spent, 2)}
+            "cash_after": round(cash_after - spent, 2), "market": "IN" if india else "US", "currency": cur}
 
 
 def _n(x):
@@ -241,23 +251,29 @@ def clean(orders):
 
 
 def report(res):
+    def m(x):
+        return money(x, res.get("currency", "$"))
     lines = ["Account %s (cash %s, buffer %s, cap %s per stock), band %s points"
-             % (money(res["account_value"]), money(res["cash"]), money(res["cash_buffer"]), money(res["cap"]),
+             % (m(res["account_value"]), m(res["cash"]), m(res["cash_buffer"]), m(res["cap"]),
                 _n(res["band"])), ""]
     lines.append("%-7s %10s %10s %11s %9s %9s %8s  %s" % ("ticker", "shares", "price", "value", "now %",
                                                         "target %", "drift", "action"))
     for r in res["rows"]:
         lines.append("%-7s %10s %10s %11s %8.2f%% %8.2f%% %+8.2f  %s"
-                     % (r["ticker"], fmt_qty(r["shares"]), money(r["price"]), money(r["value"]),
+                     % (r["ticker"], fmt_qty(r["shares"]), m(r["price"]), m(r["value"]),
                         r["current_pct"], r["target_pct"], r["drift"], r["action"]))
     lines.append("")
     if res["orders"]:
-        lines.append("Proposed orders, sells first (place_stock_order arguments, nothing has been placed):")
+        lines.append("Proposed orders, sells first (%s, nothing has been placed):"
+                     % ("NSE/BSE delivery" if res.get("market") == "IN" else "place_stock_order arguments"))
         for o in res["orders"]:
             amt = ('notional "%s"' % o["notional"]) if "notional" in o else ('qty "%s"' % o["qty"])
             lines.append("  %s %s %s, %s, %s  (about %s)" % (o["side"], o["symbol"], amt, o["type"],
-                                                             o["time_in_force"], money(o["_usd"])))
-        lines.append("Cash after, if all of them fill: about %s." % money(res["cash_after"]))
+                                                             o["time_in_force"], m(o["_usd"])))
+        lines.append("Cash after, if all of them fill: about %s." % m(res["cash_after"]))
+        if res.get("market") == "IN" and any(o["side"] == "sell" for o in res["orders"]):
+            lines.append("India: sale proceeds settle T+1. Check that your broker credits them for same-day "
+                         "buys, or place the buys tomorrow.")
     else:
         lines.append("Nothing is outside the band. No trades.")
     for n in res["notes"]:

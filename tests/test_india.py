@@ -16,6 +16,8 @@ alerts = load("trader-alerts", "alerts")
 india = load("trader-analyst", "india")
 news = load("trader-news", "news")
 screen = load("trader-screener", "screen")
+rebalance = load("trader-rebalance", "rebalance")
+lots = load("trader-tax", "lots")
 IA = os.path.join(FIX, "indianapi")
 
 TODAY = "2026-11-04"
@@ -323,6 +325,71 @@ class IndiaNews(unittest.TestCase):
         finally:
             if old is not None:
                 os.environ["INDIANAPI_KEY"] = old
+
+
+PF = {"cash": 10000, "positions": [
+    {"ticker": "TCS", "shares": 10, "lots": [{"id": "TCS-1", "date": "2025-11-05", "shares": 10, "cost": 34000}]},
+    {"ticker": "HDFCBANK", "shares": 20, "lots": [{"id": "HDFCBANK-1", "date": "2026-06-01", "shares": 20,
+                                                   "cost": 18000}]}]}
+
+
+class IndiaRebalance(unittest.TestCase):
+    def test_whole_shares_nse_orders_and_t1_note(self):
+        res = rebalance.plan(PF, PRICES, {"TCS": 30, "HDFCBANK": 30, "RELIANCE": 40}, cfg(max_position_pct=40))
+        self.assertEqual(res["currency"], "\u20b9")
+        for o in res["orders"]:
+            self.assertNotIn("notional", o)
+            self.assertEqual((o["exchange"], o["product"]), ("NSE", "CNC"))
+            self.assertEqual(float(o["qty"]), int(float(o["qty"])))
+        self.assertEqual([(o["side"], o["symbol"]) for o in res["orders"]][0][0], "sell")  # sells first
+        text = rebalance.report(res)
+        self.assertIn("settle T+1", text)
+        self.assertIn("NSE/BSE delivery", text)
+
+
+class IndiaTax(unittest.TestCase):
+    def test_financial_year_and_term(self):
+        d = lots.day
+        self.assertEqual([lots.fy_start(d(x)) for x in ("2026-11-05", "2027-03-31", "2027-04-01")], [2026, 2026, 2027])
+        self.assertEqual(lots.term(d("2025-11-05"), d("2026-11-05")), "short")  # exactly 12 months
+        self.assertEqual(lots.term(d("2025-11-05"), d("2026-11-06")), "long")
+
+    def test_set_off_and_ltcg_exemption(self):
+        state = {"realized": [{"date": "2026-04-10", "short": 50000, "long": 0},
+                              {"date": "2026-06-10", "short": -80000, "long": 0},
+                              {"date": "2026-07-10", "short": 0, "long": 200000},
+                              {"date": "2026-08-10", "short": 0, "long": -30000},
+                              {"date": "2026-03-31", "short": 0, "long": 999999}]}  # last FY
+        f = lots.india_year(state, lots.day("2026-11-05"))
+        self.assertEqual((f["fy"], f["count"], f["stcg"], f["ltcg"]), ("FY 2026-27", 4, -30000, 170000))
+        self.assertEqual((f["stcg_after_setoff"], f["ltcg_after_setoff"], f["stcl_carry_forward"]), (0, 140000, 0))
+        self.assertEqual((f["exemption_used"], f["exemption_left"], f["ltcg_taxable"]), (125000, 0, 15000))
+        f = lots.india_year({"realized": [{"date": "2026-05-01", "short": 10000, "long": -40000}]}, lots.day("2026-11-05"))
+        self.assertEqual((f["stcg_after_setoff"], f["ltcg_after_setoff"], f["ltcl_carry_forward"]), (10000, 0, 40000))
+
+    def test_harvest_has_no_wash_sale_and_nse_orders(self):
+        d = tempfile.mkdtemp()
+        try:
+            paths = {k: os.path.join(d, k + ".json") for k in ("portfolio", "prices", "config", "orders", "state")}
+            for k, v in (("portfolio", PF), ("prices", {"prices": PRICES}), ("config", cfg()),
+                         ("orders", {"orders": [order(symbol="TCS")]})):
+                with open(paths[k], "w") as fh:
+                    json.dump(v, fh)
+            common = ["--portfolio", paths["portfolio"], "--prices", paths["prices"], "--config", paths["config"],
+                      "--orders", paths["orders"], "--state", paths["state"], "--today", "2026-11-05"]
+            code, out = run(lots, ["harvest", "--min-loss", "1000", "--json"] + common)
+            got = json.loads(out)
+            self.assertEqual([c["ticker"] for c in got["candidates"]], ["TCS"])  # 10 x 3000 vs 34,000 cost
+            self.assertEqual(got["candidates"][0]["wash"], [])  # a planned TCS buy is no wash sale in India
+            self.assertEqual((got["orders"][0]["exchange"], got["orders"][0]["product"]), ("NSE", "CNC"))
+            code, out = run(lots, ["harvest", "--min-loss", "1000"] + common)
+            self.assertIn("\u20b94,000.00", out)
+            self.assertIn("no wash-sale rule", out)
+            code, out = run(lots, ["wash", "TCS"] + common)
+            self.assertEqual(code, 0)
+            self.assertEqual(lots.money(1), "$1.00")  # currency resets after an India run
+        finally:
+            shutil.rmtree(d)
 
 
 if __name__ == "__main__":
