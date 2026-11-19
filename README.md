@@ -111,9 +111,8 @@ risk and broker then work in rupees and whole shares, with NSE/BSE order types
 (CNC delivery, market/limit/SL/SL-M). Any MCP connector can supply your
 portfolio and prices: INDmoney (read-only) and Zerodha Kite are listed in
 `trader-broker/connectors.json`, and others can be added there. Paper trading is
-simulated locally, because Indian brokers have no paper account. The rest of the
-India port (news, results, shareholding, insider trades, NSE alerts, tax, F&O)
-is planned in [INDIA_MARKET_PLAN.md](INDIA_MARKET_PLAN.md). `trader-alerts` already knows the
+simulated locally, because Indian brokers have no paper account. Shareholding,
+insider trades and F&O are not built for India yet. `trader-alerts` already knows the
 NSE clock (`alerts.py clock --market IN`) and can ring on prices your connector wrote
 (`--source file`). With an IndianAPI key in `INDIANAPI_KEY`, `trader-news` watches Indian
 headlines and corporate actions (`news.py --market IN`) and `trader-analyst` reads quarterly
