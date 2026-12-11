@@ -1,16 +1,17 @@
 ---
 name: trader-pelosi
 description: >-
-  The Pelosi Tracker. Watches the stock trades members of Congress must
-  disclose under the STOCK Act: reads the House Clerk's public Periodic
-  Transaction Reports (PTRs) as soon as they are posted, alerts once per new
-  filing, and turns each PDF into clean rows (who, owner, stock, ticker,
-  buy or sell, options strike and expiry, trade date, amount range, how many
-  days it took to disclose). Flags trades in stocks you hold. Senate reports
-  are covered by a documented manual route. Use when the user says "what is
-  Pelosi buying", "track Nancy Pelosi", "Congress trades", "politician stock
-  trades", "did any congressman buy X", "alert me when Pelosi files", or
-  "run the Pelosi skill".
+  The Pelosi Tracker, for the US Congress only. Watches the stock trades
+  members of the US Congress must disclose under the STOCK Act: reads the
+  House Clerk's Periodic Transaction Reports (PTRs) as they post, alerts once
+  per new filing, and turns each PDF into clean rows (who, owner, stock,
+  ticker, buy or sell, options strike and expiry, trade date, amount range,
+  days to disclose). Flags trades in stocks you hold. Senate reports have a
+  documented manual route. It does not cover Indian MPs, promoters or SEBI
+  insider (PIT) disclosures; say so if asked about those. Use when the user
+  says "what is Pelosi buying", "track Nancy Pelosi", "US Congress trades",
+  "politician stock trades in America", "did any congressman buy X", "alert me
+  when Pelosi files", or "run the Pelosi skill".
 argument-hint: "[member name] [--read]"
 ---
 

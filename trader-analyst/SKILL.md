@@ -1,15 +1,16 @@
 ---
 name: trader-analyst
 description: >-
-  The Earnings Analyst. Reads a company's reported numbers straight from SEC
-  EDGAR (XBRL company facts from its 10-Qs and 10-Ks, plus the latest earnings
-  8-K and its press release) and sums up what changed: revenue, gross,
-  operating and net margins, net income and diluted EPS, quarter by quarter,
-  each against the same quarter a year earlier, with the trailing twelve
-  months. Writes a metrics file the screener reads. Use when the user says
-  "how did Apple's earnings look", "analyze the earnings", "what changed this
-  quarter", "is revenue growing", "check the 10-Q", "compare margins", or
-  "run the analyst on my holdings".
+  The Earnings Analyst. Sums up a company's reported numbers and what changed.
+  For NSE/BSE companies, india.py reads quarterly results from IndianAPI
+  (sales, operating profit and OPM, net profit, EPS, in rupees crore), each
+  quarter against the same quarter a year earlier, with the trailing twelve
+  months, using your own INDIANAPI_KEY. For US companies, facts.py reads SEC
+  EDGAR XBRL facts from 10-Qs and 10-Ks plus the latest earnings 8-K. Both
+  write a metrics file /trader-screener reads. Use when the user says "how
+  were Infosys's results", "TCS quarterly results", "Reliance Q2 numbers", "is
+  revenue growing", "did profit grow year on year", "compare margins", "check
+  the 10-Q", or "run the analyst on my holdings".
 argument-hint: "[tickers]"
 ---
 

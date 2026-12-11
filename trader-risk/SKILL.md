@@ -2,14 +2,17 @@
 name: trader-risk
 description: >-
   Risk Manager. Checks every proposed order against your limits before it can
-  reach the broker and blocks anything over them: blocked tickers, max order
-  size, minimum order, max position percent after the fill, the cash buffer,
-  margin, short sales, options and crypto (off unless allowed), malformed
-  orders, duplicates and a daily order limit. Prints PASS or BLOCK with the
-  reason for each order and records the verdicts so trader-broker only shows
-  an order that passed. Use when the user says "check my orders", "is this
-  safe", "risk check", "does this break my rules", "can I place this", or
-  before /trader-broker, always.
+  reach the broker and blocks anything over them. For NSE/BSE (market IN) it
+  also blocks fractional or rupee-amount orders, exchanges other than NSE/BSE,
+  F&O symbols, products other than CNC (MIS intraday only if you allow it),
+  order types other than market, limit, SL or SL-M, prices off the tick, and
+  market orders priced from a stale quote. For every market it checks blocked
+  tickers, max and min order size, position percent after the fill, the cash
+  buffer, margin, short sales, options, malformed orders, duplicates and a
+  daily order limit. Prints PASS or BLOCK with the reason and records the
+  verdicts so trader-broker only shows an order that passed. Use when the user
+  says "check my orders", "is this safe", "risk check", "does this break my
+  rules", "can I place this", or before /trader-broker, always.
 argument-hint: "[path to orders.json]"
 ---
 

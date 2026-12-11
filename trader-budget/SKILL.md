@@ -2,15 +2,17 @@
 name: trader-budget
 description: >-
   Budget Manager. Sizes every position to your budget before anything is
-  bought: keeps a cash buffer, caps any one stock (the excess is shared out to
-  the others), drops slices under your minimum order, rounds so every dollar
-  is used, supports fractional or whole shares, and writes the proposed buy
-  orders to trader/orders.json in the exact shape of Alpaca's
-  place_stock_order (notional as a string). Nothing is placed. Use when the
-  user says "I have $5,000", "size my trades", "how much of each should I
-  buy", "manage my budget", "split my money", "keep 10% in cash", "no stock
-  over 25%", "set my rules", or after /trader-copycat writes targets.
-argument-hint: "[budget in dollars]"
+  bought. In India mode (market IN) it works in rupees and whole shares and
+  writes NSE/BSE CNC (delivery) orders; for US stocks it can use dollars and
+  fractional shares in Alpaca's order shape. Keeps a cash buffer, caps any one
+  stock (the excess is shared out to the others), drops slices under your
+  minimum order and uses every rupee it can. Writes proposed buy orders to
+  trader/orders.json. Nothing is placed. Use when the user says "I have 1
+  lakh", "I have Rs 50,000 to invest", "size my trades", "how many shares of
+  each should I buy", "split my money", "keep 10% in cash", "no stock over
+  25%", "set my rules", "I have $5,000", or after /trader-copycat or /trader-
+  screener writes targets.
+argument-hint: "[budget in rupees or dollars]"
 ---
 
 # trader-budget

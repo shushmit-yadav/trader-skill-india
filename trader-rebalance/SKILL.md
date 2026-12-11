@@ -1,15 +1,16 @@
 ---
 name: trader-rebalance
 description: >-
-  Rebalancer. Brings the portfolio back to its target weights when it
-  drifts: values every holding at current prices, works out each stock's
-  drift from its target in percentage points, trades only the stocks outside
-  a band (default 5 points), keeps the cash buffer and the per-stock cap,
-  skips tiny trades, lists sells before buys, and writes the trades to
-  trader/orders.json as proposals. Use when the user says "rebalance",
-  "my portfolio drifted", "bring it back to the targets", "I added money",
-  "the new 13F changed the weights", "am I overweight", or on a schedule
-  (monthly or quarterly) after /trader-copycat updates the targets.
+  Rebalancer. Brings the portfolio back to its target weights when it drifts:
+  values every holding at current prices, works out each stock's drift from
+  its target in percentage points, trades only the stocks outside a band
+  (default 5 points), keeps the cash buffer and the per-stock cap, skips tiny
+  trades, lists sells before buys, and writes the trades to trader/orders.json
+  as proposals. In India mode (market IN) every trade is whole shares on
+  NSE/BSE as CNC delivery, in rupees, with T+1 settlement in mind. Use when
+  the user says "rebalance", "rebalance my portfolio", "my portfolio drifted",
+  "bring it back to the targets", "I added money", "the weights changed", "am
+  I overweight", or on a schedule (monthly or quarterly).
 argument-hint: "[band in points]"
 ---
 

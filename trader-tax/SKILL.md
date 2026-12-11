@@ -1,15 +1,18 @@
 ---
 name: trader-tax
 description: >-
-  Tax Optimizer. Tracks cost-basis lots for every position (FIFO, highest
-  cost first, or specific lots), shows unrealized gains and losses by lot with
-  short or long term, works out what a sale would realize before you sell,
-  finds tax-loss harvesting candidates over a loss threshold, checks the wash
-  sale rule (30 days before and after, GOOG and GOOGL as one family), and
-  writes harvest sells only as proposals. Not tax advice. Use when the user
-  says "what are my gains", "cost basis", "tax lots", "tax-loss harvest",
-  "what would selling cost me in tax", "short or long term", "wash sale", or
-  before selling anything.
+  Tax Optimizer. Tracks cost-basis lots for every position (FIFO, highest cost
+  first, or specific lots), shows unrealized gains and losses by lot, works
+  out what a sale would realize before you sell, and finds tax-loss harvesting
+  candidates over a loss threshold. India mode (market IN): STCG or LTCG on
+  listed shares (long term after 12 months), the April to March financial
+  year, set-off of short and long-term losses with carry forward, and the Rs
+  1.25 lakh LTCG exemption; India has no wash-sale rule. US mode: short or
+  long term and the 30-day wash-sale check. Writes harvest sells only as
+  proposals. Not tax advice. Use when the user says "what are my capital
+  gains", "STCG or LTCG", "how much LTCG exemption is left", "tax harvesting
+  before March", "what would selling cost me in tax", "cost basis", "tax
+  lots", "wash sale", or before selling anything.
 argument-hint: "[ticker]"
 ---
 
