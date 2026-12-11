@@ -12,9 +12,12 @@ runs `python -m agent ...` there, so a signal here is the signal algo-lab's back
     python3 algolab.py replay RELIANCE --strategy bb_break --out trader/replay.json
     python3 algolab.py where                    # which algo-lab and Python it would use
 
+trader-broker uses it too, for INDmoney and Groww orders (`agent order`): ticket.py send calls it for you,
+only after trader-risk passed the order and you said yes. Never run `order send` by hand.
+
 Where algo-lab is: --algo-lab DIR, else $ALGO_LAB_DIR, else "algo_lab_dir" in trader/config.json.
 File paths you pass (--out, --entry-file) are relative to YOUR project, not to algo-lab.
-This file is the same in all four skill folders.
+This file is the same in every skill folder that uses algo-lab (scanner, entry, exit, timemachine, broker).
 """
 
 import json
@@ -22,7 +25,7 @@ import os
 import subprocess
 import sys
 
-PATH_FLAGS = ("--out", "--entry-file")
+PATH_FLAGS = ("--out", "--entry-file", "--order-file")
 
 
 class AlgoLabError(Exception):

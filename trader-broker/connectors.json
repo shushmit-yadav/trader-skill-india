@@ -1,53 +1,150 @@
 {
-  "_note": "One entry per MCP connector. 'reads' names the tools Claude uses to fill trader/portfolio.json and trader/prices.json; 'orders' is how ticket.py renders an approved order (null = read-only, the user places it by hand). Tool names must match what the attached server actually exposes: if they differ, stop and ask, never guess.",
+  "_note": "One entry per broker or MCP connector. 'reads' names the tools Claude uses to fill trader/portfolio.json and trader/prices.json; 'orders' is how an approved order is sent: an MCP tool (Claude calls it with the exact JSON), {\"via\": \"algo-lab\"} (ticket.py send runs algo-lab's agent order with the broker's own API), or null (read-only, the user places it by hand). Tool names must match what the attached server actually exposes: if they differ, stop and ask, never guess.",
   "alpaca": {
     "label": "Alpaca",
     "market": "US",
-    "reads": {"account": "get_account_info", "positions": "get_all_positions", "quote": "get_stock_latest_quote"},
-    "orders": {"tool": "place_stock_order"}
+    "reads": {
+      "account": "get_account_info",
+      "positions": "get_all_positions",
+      "quote": "get_stock_latest_quote"
+    },
+    "orders": {
+      "tool": "place_stock_order"
+    }
   },
   "kite": {
     "label": "Zerodha Kite",
     "market": "IN",
-    "reads": {"holdings": "get_holdings", "positions": "get_positions", "quote": "get_ltp", "margins": "get_margins"},
+    "reads": {
+      "holdings": "get_holdings",
+      "positions": "get_positions",
+      "quote": "get_ltp",
+      "margins": "get_margins"
+    },
     "orders": {
       "tool": "place_order",
-      "constants": {"variety": "regular"},
-      "fields": {"symbol": "tradingsymbol", "exchange": "exchange", "side": "transaction_type", "qty": "quantity",
-                 "type": "order_type", "product": "product", "limit_price": "price", "stop_price": "trigger_price",
-                 "time_in_force": "validity"},
-      "values": {"side": {"buy": "BUY", "sell": "SELL"},
-                 "type": {"market": "MARKET", "limit": "LIMIT", "stop": "SL-M", "stop_limit": "SL"},
-                 "time_in_force": {"day": "DAY", "ioc": "IOC"}},
-      "numbers": ["quantity", "price", "trigger_price"]
+      "constants": {
+        "variety": "regular"
+      },
+      "fields": {
+        "symbol": "tradingsymbol",
+        "exchange": "exchange",
+        "side": "transaction_type",
+        "qty": "quantity",
+        "type": "order_type",
+        "product": "product",
+        "limit_price": "price",
+        "stop_price": "trigger_price",
+        "time_in_force": "validity"
+      },
+      "values": {
+        "side": {
+          "buy": "BUY",
+          "sell": "SELL"
+        },
+        "type": {
+          "market": "MARKET",
+          "limit": "LIMIT",
+          "stop": "SL-M",
+          "stop_limit": "SL"
+        },
+        "time_in_force": {
+          "day": "DAY",
+          "ioc": "IOC"
+        }
+      },
+      "numbers": [
+        "quantity",
+        "price",
+        "trigger_price"
+      ]
     },
-    "notes": "Self-hosted github.com/zerodha/kite-mcp-server. Tool names unverified: check them against the server before the first live order."
+    "notes": "Self-hosted github.com/zerodha/kite-mcp-server. Checked against its source (mcp/post_tools.go, Dec 2026): place_order takes variety, exchange, tradingsymbol, transaction_type, quantity, product (CNC/NRML/MIS/MTF), order_type (MARKET/LIMIT/SL/SL-M), price, trigger_price, validity (DAY/IOC/TTL) and tag, exactly the mapping above; reads get_holdings, get_positions, get_ltp, get_margins exist. Re-check if the server is updated."
   },
   "nse": {
     "label": "NSE (NSEIL MCP)",
     "market": "IN",
-    "reads": {"quote": "cm_get_stock_quote", "indices": "cm_get_live_indices", "movers": "cm_get_live_market_data",
-              "freshness": "cm_get_data_status", "bulk_quote": "get_bulk_quote", "history": "get_stock_history",
-              "corporate_actions": "get_corporate_actions", "resolve": "nse_lookup_symbol"},
+    "reads": {
+      "quote": "cm_get_stock_quote",
+      "indices": "cm_get_live_indices",
+      "movers": "cm_get_live_market_data",
+      "freshness": "cm_get_data_status",
+      "bulk_quote": "get_bulk_quote",
+      "history": "get_stock_history",
+      "corporate_actions": "get_corporate_actions",
+      "resolve": "nse_lookup_symbol"
+    },
     "orders": null,
     "notes": "Market data only, not a broker. cm-market (live, 1-5 min refresh, stale outside 09:15-15:30 IST): cm_get_stock_quote -> stock.lastTradedPrice, stock.preClosePrice, updatedAt (UTC). nse-bhavcopy (end of day, unadjusted prices; history max 3 months per call) tools are unverified: no call has succeeded yet. Both servers connect intermittently (HTTP 404 from NSE's side, 2026-11-04/05): if a call fails, say so and fall back to the next quote source (indmoney, then Yahoo .NS); never reuse an old price as if it were fresh."
   },
   "dalalos": {
     "label": "DalalOS",
     "market": "IN",
-    "reads": {"quote": "get_stock_quote", "batch_quote": "get_batch_quotes", "resolve": "search_stocks",
-              "insider_trades": "get_insider_trades", "bulk_block_deals": "get_bulk_block_deals",
-              "shareholding": "get_shareholding", "corporate_actions": "get_corporate_actions",
-              "upcoming_results": "get_upcoming_results", "financials": "get_financials"},
+    "reads": {
+      "quote": "get_stock_quote",
+      "batch_quote": "get_batch_quotes",
+      "resolve": "search_stocks",
+      "insider_trades": "get_insider_trades",
+      "bulk_block_deals": "get_bulk_block_deals",
+      "shareholding": "get_shareholding",
+      "corporate_actions": "get_corporate_actions",
+      "upcoming_results": "get_upcoming_results",
+      "financials": "get_financials"
+    },
     "orders": null,
     "notes": "Market data only, cannot trade. Checked 2026-11-05: get_stock_quote (EOD from NSE bhavcopy: data.price, prev_close, week52 as_of), get_insider_trades (SEBI PIT from BSE SDD + Form C; trade date window; coverage_note), get_bulk_block_deals (can be stale: check 'stale'), get_shareholding (quarterly %; named holders are institutions above 1% only, no individuals). One call at a time: parallel calls are refused (concurrency_limited). Uses the user's monthly DalalOS credits."
   },
   "indmoney": {
     "label": "INDmoney",
     "market": "IN",
-    "reads": {"resolve": "lookup_ind_keys", "holdings": "networth_holdings", "quote": "get_indian_stocks_details",
-              "ohlc": "get_indian_stocks_ohlc", "watchlist": "user_watchlist"},
-    "orders": null,
-    "notes": "Read-only. holdings: networth_holdings with asset_type IND_STOCK. Orders are shown as a manual ticket to enter in the INDmoney app."
+    "reads": {
+      "resolve": "lookup_ind_keys",
+      "holdings": "networth_holdings",
+      "quote": "get_indian_stocks_details",
+      "ohlc": "get_indian_stocks_ohlc",
+      "watchlist": "user_watchlist"
+    },
+    "orders": {
+      "via": "algo-lab",
+      "broker": "indmoney",
+      "types": [
+        "market",
+        "limit",
+        "stop",
+        "stop_limit"
+      ],
+      "time_in_force": [
+        "day"
+      ],
+      "products": [
+        "CNC",
+        "MIS"
+      ]
+    },
+    "notes": "Reads: the INDmoney MCP connector (holdings: networth_holdings with asset_type IND_STOCK). Orders: the INDstocks API through algo-lab (agent order, POST /order; stops as a smart TRIGGER order, a trigger-limit 0.5% past the stop, NSE only). Needs INDstocks API keys, TOTP secret and MPIN in algo-lab's keys.txt, and your static IP whitelisted on INDstocks."
+  },
+  "groww": {
+    "label": "Groww",
+    "market": "IN",
+    "reads": {},
+    "orders": {
+      "via": "algo-lab",
+      "broker": "groww",
+      "types": [
+        "market",
+        "limit",
+        "stop",
+        "stop_limit"
+      ],
+      "time_in_force": [
+        "day",
+        "ioc"
+      ],
+      "products": [
+        "CNC",
+        "MIS"
+      ]
+    },
+    "notes": "No MCP connector: prices and holdings come from another source (nse, indmoney or a pasted holdings file). Orders: the growwapi SDK through algo-lab (agent order, place_order with segment CASH; stops are SL_M). Needs a Groww Trade API subscription, its API key and TOTP secret in algo-lab's keys.txt, and your static IP registered with Groww."
   }
 }

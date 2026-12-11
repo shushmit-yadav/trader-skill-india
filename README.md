@@ -55,9 +55,11 @@ environment variable.
 
 Start from `trader-budget/config.india.example.json` (`"market": "IN"`). Budget,
 risk and broker then work in rupees and whole shares, with NSE/BSE order types
-(CNC delivery, market/limit/SL/SL-M). Any MCP connector can supply your
-portfolio and prices: INDmoney (read-only) and Zerodha Kite are listed in
-`trader-broker/connectors.json`, and others can be added there. Paper trading is
+(CNC delivery, market/limit/SL/SL-M). Brokers are listed in
+`trader-broker/connectors.json`: INDmoney and Groww place orders through
+[algo-lab](https://github.com/shushmit-yadav/algo-lab) with each broker's own API
+(`ticket.py send`, the same logins as algo-lab's live runner), Zerodha Kite through
+its MCP server, and others can be added there. Paper trading is the default and is
 simulated locally, because Indian brokers have no paper account. Shareholding,
 insider trades and F&O are not built for India yet. `trader-alerts` already knows the
 NSE clock (`alerts.py clock --market IN`; `alerts.py holidays --refresh` loads NSE's list for a new year) and can ring on prices your connector wrote
@@ -100,7 +102,7 @@ blocked by a day limit.
 | `/trader-analyst` | Earnings Analyst | Quarterly results for NSE/BSE companies (sales, OPM, net profit, EPS, year on year), or SEC XBRL numbers for US companies. |
 | `/trader-screener` | Stock Screener | Screens companies against your own rules and ranks what passes. |
 | `/trader-risk` | Risk Manager | Checks every proposed order against your limits and blocks anything over them. |
-| `/trader-broker` | Order Executor | Turns an approved order into the exact ticket your brokerage connector receives, and records your yes. It never places anything itself. |
+| `/trader-broker` | Order Executor | Turns an approved order into the exact ticket for your broker and records your yes. Live INDmoney and Groww orders go out through algo-lab only after that yes; paper fills are simulated. |
 | `/trader-tax` | Tax Optimizer | Tracks cost-basis lots, STCG and LTCG, set-off and the Rs 1.25 lakh exemption, and harvesting candidates (wash sales for the US). |
 | `/trader-alerts` | Price Alerts | Rings when a price target, a stop or the opening bell hits, with the NSE (or NYSE) calendar. |
 | `/trader-rebalance` | Rebalancer | Brings the portfolio back to its target weights when it drifts past your band. |
@@ -222,7 +224,7 @@ trader-pelosi/     SKILL.md, ptr.py
 trader-analyst/    SKILL.md, facts.py, metrics.example.json
 trader-screener/   SKILL.md, screen.py, rules.example.json
 trader-risk/       SKILL.md, check.py
-trader-broker/     SKILL.md, ticket.py, claude_desktop_config.example.json
+trader-broker/     SKILL.md, ticket.py, algolab.py, connectors.json, claude_desktop_config.example.json
 trader-tax/        SKILL.md, lots.py, portfolio.example.json
 trader-alerts/     SKILL.md, alerts.py, alerts.example.json
 trader-rebalance/  SKILL.md, rebalance.py

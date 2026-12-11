@@ -3,6 +3,7 @@ import io
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout, redirect_stderr
@@ -196,12 +197,118 @@ class PaperFlow(unittest.TestCase):
         self.assertIn("no yes recorded", out)
 
     def test_readonly_connector_live_gives_a_manual_ticket(self):
-        self.flow(paper=False)
+        self.flow(paper=False, broker="dalalos")
         code, out = self.t("show", "--index", "1")
-        self.assertIn("Place it yourself in the INDmoney app", out)
+        self.assertIn("Place it yourself in the DalalOS app", out)
         self.assertIn("simulate is for paper mode only",
                       self.t("simulate", "--index", "1", "--prices", self.p["prices.json"],
                              "--portfolio", self.p["portfolio.json"])[1])
+
+
+FAKE_AGENT = """import json, os, sys
+order = json.loads(sys.stdin.read())
+with open(os.environ["FAKE_AGENT_LOG"], "a") as fh:
+    fh.write(json.dumps({"argv": sys.argv[1:], "order": order}) + "\\n")
+if os.environ.get("FAKE_AGENT_FAIL"):
+    print(json.dumps({"error": "INDmoney login failed (HTTP 401): bad TOTP"}), file=sys.stderr)
+    sys.exit(3)
+send = sys.argv[1:3] == ["order", "send"]
+print(json.dumps({"broker": sys.argv[4], "sent": send, "endpoint": "POST /order",
+                  "request": {"security_id": "11536", "qty": int(order["qty"])}, "order_id": "IND42" if send else None}))
+"""
+
+
+class BrokerSend(PaperFlow):
+    """INDmoney / Groww orders go through algo-lab's agent order (a fake algo-lab here)."""
+
+    def setUp(self):
+        super().setUp()
+        self.lab = os.path.join(self.d, "algo-lab")
+        os.makedirs(os.path.join(self.lab, "agent"))
+        with open(os.path.join(self.lab, "agent", "__main__.py"), "w") as fh:
+            fh.write(FAKE_AGENT)
+        open(os.path.join(self.lab, "agent", "__init__.py"), "w").close()
+        os.makedirs(os.path.join(self.lab, ".venv", "bin"))
+        os.symlink(sys.executable, os.path.join(self.lab, ".venv", "bin", "python"))
+        self.log = os.path.join(self.d, "agent.log")
+        os.environ["FAKE_AGENT_LOG"] = self.log
+        self.addCleanup(os.environ.pop, "FAKE_AGENT_LOG", None)
+        self.addCleanup(os.environ.pop, "FAKE_AGENT_FAIL", None)
+
+    def send(self, *extra):
+        return self.t("send", "--index", "1", "--algo-lab", self.lab, *extra)
+
+    def calls(self):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log) as fh:
+            return [json.loads(l) for l in fh]
+
+    def state(self):
+        with open(self.p["broker.json"]) as fh:
+            return json.load(fh)["orders"]
+
+    def test_live_indmoney_sends_only_after_risk_and_yes(self):
+        self.flow(paper=False)
+        code, out = self.t("show", "--index", "1")
+        self.assertIn("ticket.py send --index 1", out)
+        self.assertIn("LIVE ACCOUNT", out)
+        code, out = self.send()
+        self.assertEqual(code, 1)
+        self.assertIn("no yes recorded", out)
+        self.assertEqual(self.calls(), [])  # refused before algo-lab ran
+        self.assertEqual(self.t("approve", "--index", "1", "--reply", "yes")[0], 0)
+        code, out = self.send()
+        self.assertEqual(code, 0, out)
+        self.assertIn("IND42", out)
+        call = self.calls()[0]
+        self.assertEqual(call["argv"][:5], ["order", "send", "--broker", "indmoney", "--fingerprint"])
+        self.assertEqual(call["argv"][-1], "--real")
+        self.assertEqual(call["order"]["symbol"], "TCS")
+        last = self.state()[-1]
+        self.assertEqual((last["status"], last["broker_order_id"], last["broker"]), ("placed", "IND42", "indmoney"))
+        code, out = self.send()  # the same yes cannot send twice
+        self.assertEqual(code, 1)
+        self.assertIn("already placed", out)
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_paper_refuses_send_but_dry_run_shows_the_request(self):
+        self.flow(broker="groww")
+        self.t("approve", "--index", "1", "--reply", "yes")
+        code, out = self.send()
+        self.assertEqual(code, 1)
+        self.assertIn("use ticket.py simulate", out)
+        self.assertEqual(self.calls(), [])
+        code, out = self.send("--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("DRY RUN, nothing sent", out)
+        self.assertEqual(self.calls()[0]["argv"][:4], ["order", "build", "--broker", "groww"])
+        self.assertNotIn("--real", self.calls()[0]["argv"])
+
+    def test_a_failed_send_is_recorded_as_failed(self):
+        self.flow(paper=False)
+        self.t("approve", "--index", "1", "--reply", "yes")
+        os.environ["FAKE_AGENT_FAIL"] = "1"
+        code, out = self.send()
+        self.assertEqual(code, 1)
+        self.assertIn("NOT placed: INDmoney login failed", out)
+        self.assertEqual(self.state()[-1]["status"], "failed")
+
+    def test_send_needs_an_algo_lab_broker_and_a_risk_pass(self):
+        self.flow(paper=False, broker="kite")
+        self.assertIn("send is for brokers that go through algo-lab", self.send()[1])
+        self.flow(paper=False)
+        os.remove(self.p["risk.json"])
+        self.assertIn("no trader-risk PASS", self.send()[1])
+
+    def test_indmoney_notes_on_the_ticket(self):
+        o = order(type="stop", stop_price="2900", side="sell", stop_loss_stop_price=None)
+        self.assertTrue(any("no stop-market" in w for w in ticket.via_warnings(o, "indmoney")))
+        self.assertEqual(ticket.via_warnings(o, "groww"), [])
+        e = order(stop_loss_stop_price="2950", take_profit_limit_price="3100")
+        self.assertTrue(any("only the entry is sent" in w for w in ticket.via_warnings(e, "groww")))
+        self.assertEqual(ticket.algolab_broker({"broker": "groww"}), "groww")
+        self.assertIsNone(ticket.algolab_broker({"broker": "kite"}))
 
 
 class NseCharges(unittest.TestCase):
