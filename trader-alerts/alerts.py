@@ -2,6 +2,7 @@
 """Price alerts and the NYSE clock for trader-alerts. Standard library only.
 
     python3 alerts.py clock                          # is the NYSE open? next open / close
+    python3 alerts.py holidays --refresh             # load NSE's newest holiday list (India)
     python3 alerts.py quote AAPL KO --write          # quotes -> trader/prices.json
     python3 alerts.py quote --holdings --write       # every ticker in your portfolio and targets
     python3 alerts.py add --symbol AAPL --above 350  # rules live in trader/alerts.json
@@ -36,7 +37,10 @@ Outside those years the clock says the holiday list is unknown.
 
 India (--market IN, or "market": "IN" in trader/config.json): the NSE clock,
 09:15 to 15:30 IST (UTC+05:30, no daylight saving), with the 2026 trading
-holidays from NSE's own holiday master (CM segment, read 2026-11-04). The
+holidays from NSE's own holiday master (CM segment, read 2026-11-04). Later
+years: "alerts.py holidays --refresh" downloads NSE's list (or --from-file a
+saved copy) into trader/state/nse_holidays.json, which the clock then reads;
+until then it says the year's holidays are unknown. The
 Diwali Muhurat session is listed but its timings are set by NSE circular each
 year. Prices are in rupees. Quotes: --source file reads trader/prices.json,
 written by Claude from your INDmoney or Kite connector (the preferred way);
@@ -114,7 +118,9 @@ NSE_HOLIDAYS = {
     "2026-12-25": "Christmas",
 }
 NSE_SPECIAL = {"2026-11-08": "Muhurat trading session (Diwali); timings are set by NSE circular"}
-NSE_YEARS = (2026,)
+NSE_YEARS = {2026}  # grows when a newer holiday list is loaded (alerts.py holidays --refresh / --from-file)
+NSE_CACHE = "trader/state/nse_holidays.json"
+NSE_HOLIDAY_API = "https://www.nseindia.com/api/holiday-master?type=trading"
 NSE_OPEN = datetime.time(9, 15)
 NSE_CLOSE = datetime.time(15, 30)
 IST = datetime.timedelta(hours=5, minutes=30)
@@ -480,12 +486,104 @@ def _dedupe(items):
 
 
 def market_of(a):
-    """--market, else "market" in trader/config.json, else US."""
+    """--market, else "market" in trader/config.json, else US. India also loads a saved NSE holiday list."""
     m = getattr(a, "market", None) or (_read("trader/config.json", {}) or {}).get("market") or "US"
     m = str(m).upper()
     if m not in MARKETS:
         raise AlertError("unknown market %r (US or IN)" % m)
+    if m == "IN":
+        load_nse_cache(getattr(a, "holidays_file", None) or NSE_CACHE)
     return m
+
+
+# ---------------------------------------------------------------- NSE holiday list
+
+def parse_holiday_master(doc):
+    """{ISO date: name} from NSE's holiday-master JSON (capital market segment, "CM")."""
+    rows = (doc or {}).get("CM") if isinstance(doc, dict) else None
+    if not isinstance(rows, list) or not rows:
+        raise AlertError("no CM (capital market) rows in the NSE holiday list")
+    out = {}
+    for r in rows:
+        try:
+            d = datetime.datetime.strptime(str(r["tradingDate"]).strip(), "%d-%b-%Y").date()
+        except (KeyError, ValueError):
+            raise AlertError("unreadable tradingDate in the NSE holiday list: %r" % r.get("tradingDate"))
+        out[d.isoformat()] = str(r.get("description") or "holiday").strip()
+    return out
+
+
+def merge_nse_holidays(hols):
+    """Add a loaded list to the clock. A year counts as known once any of its holidays is loaded."""
+    for d, name in hols.items():
+        NSE_HOLIDAYS.setdefault(d, name)
+        NSE_YEARS.add(int(d[:4]))
+
+
+def load_nse_cache(path):
+    doc = _read(path, None)
+    if doc:
+        merge_nse_holidays(doc.get("holidays") or {})
+    return doc
+
+
+def fetch_holiday_master(timeout=20):
+    """NSE's site wants a browser session: open the home page for its cookies, then ask the API."""
+    import http.cookiejar
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    hdrs = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                          "Chrome/131.0 Safari/537.36", "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "en-IN,en;q=0.9", "Referer": "https://www.nseindia.com/resources/exchange-communication-holidays"}
+    try:
+        opener.open(urllib.request.Request("https://www.nseindia.com/", headers=hdrs), timeout=timeout).read()
+        time.sleep(1)
+        with opener.open(urllib.request.Request(NSE_HOLIDAY_API, headers=hdrs), timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        raise AlertError("NSE answered HTTP %d for the holiday list; save it from %s in a browser and use "
+                         "--from-file" % (e.code, NSE_HOLIDAY_API))
+    except (urllib.error.URLError, ValueError) as e:
+        raise AlertError("could not read NSE's holiday list (%s); save it from %s in a browser and use "
+                         "--from-file" % (getattr(e, "reason", e), NSE_HOLIDAY_API))
+
+
+def cmd_holidays(a):
+    a.market = "IN"
+    if a.refresh or a.from_file:
+        doc = _read(a.from_file, None) if a.from_file else fetch_holiday_master()
+        if not doc:
+            raise AlertError("no holiday list in %s" % a.from_file)
+        hols = parse_holiday_master(doc)
+        years = sorted({int(d[:4]) for d in hols})
+        old = _read(a.holidays_file, {}) or {}
+        keep = dict(old.get("holidays") or {})
+        keep.update(hols)
+        rec = {"source": a.from_file or NSE_HOLIDAY_API, "fetched": datetime.date.today().isoformat(),
+               "years": sorted(set(old.get("years") or []) | set(years)), "holidays": dict(sorted(keep.items()))}
+        d = os.path.dirname(a.holidays_file)
+        if d:
+            os.makedirs(d, exist_ok=True)
+        with open(a.holidays_file, "w", encoding="utf-8") as fh:
+            json.dump(rec, fh, indent=2)
+            fh.write("\n")
+        print("Saved %d NSE holidays for %s to %s." % (len(hols), ", ".join(map(str, years)), a.holidays_file))
+    market_of(a)
+    year = a.year or to_local(parse_now(a.now, "IN"), "IN").year
+    rows = [(d, n) for d, n in sorted(NSE_HOLIDAYS.items()) if d.startswith(str(year))]
+    known = year in NSE_YEARS
+    if a.json:
+        print(json.dumps({"year": year, "known": known, "holidays": dict(rows)}, indent=2))
+        return 0 if known else 1
+    if not known:
+        print("NSE %d holiday list: not loaded. NSE publishes it by circular, usually in December. Run "
+              "alerts.py holidays --refresh once it is out (or --from-file with the saved JSON)." % year)
+        return 1
+    print("NSE trading holidays %d (capital market):" % year)
+    for d, n in rows:
+        wd = datetime.date.fromisoformat(d).strftime("%a")
+        print("  %s %s  %s%s" % (d, wd, n, "  (weekend)" if wd in ("Sat", "Sun") else ""))
+    return 0
 
 
 def suffix_of(market):
@@ -663,6 +761,13 @@ def main(argv=None):
     p.add_argument("--market", choices=["US", "IN", "us", "in"])
     p.add_argument("--now")
     p.add_argument("--json", action="store_true")
+    p = sub.add_parser("holidays", help="list NSE holidays, or load a newer list (--refresh / --from-file)")
+    p.add_argument("--year", type=int)
+    p.add_argument("--refresh", action="store_true", help="download NSE's holiday master now")
+    p.add_argument("--from-file", metavar="PATH", help="a holiday-master JSON saved from nseindia.com")
+    p.add_argument("--holidays-file", default=NSE_CACHE, help="where the loaded list is kept")
+    p.add_argument("--now")
+    p.add_argument("--json", action="store_true")
     p = sub.add_parser("quote", help="latest delayed quotes")
     net(p)
     p.add_argument("symbols", nargs="*")
@@ -701,7 +806,7 @@ def main(argv=None):
         ap.print_help()
         return 1
     try:
-        return {"clock": cmd_clock, "quote": cmd_quote, "check": cmd_check, "add": cmd_add,
+        return {"clock": cmd_clock, "holidays": cmd_holidays, "quote": cmd_quote, "check": cmd_check, "add": cmd_add,
                 "list": cmd_list, "reset": cmd_reset}[a.cmd](a)
     except AlertError as e:
         print("alerts.py: %s" % e, file=sys.stderr)

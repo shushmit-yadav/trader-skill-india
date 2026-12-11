@@ -95,6 +95,15 @@ class Risk(unittest.TestCase):
         self.assertIn("tick", why(order(type="limit", limit_price="3000.03"), cfg(tick_size=0.05))[1])
         self.assertEqual(why(order(type="limit", limit_price="3000.05"), cfg(tick_size=0.05))[0], "PASS")
 
+    def test_tiered_nse_tick_without_a_config_tick(self):
+        c = {k: v for k, v in CFG.items() if k != "tick_size"}
+        # Rs 3,000 is in the 1,000-5,000 band: tick 0.10 since 15 Apr 2025
+        self.assertIn("0.1 tick", why(order(type="limit", limit_price="3000.05"), c)[1])
+        self.assertEqual(why(order(type="limit", limit_price="3000.10"), c)[0], "PASS")
+        self.assertEqual(why(order(symbol="ITC", type="limit", limit_price="240.03"), c)[0], "PASS")  # under 250
+        self.assertEqual([check.nse_tick(p) for p in (249, 250, 251, 1000, 1001, 5001, 10001, 20001)],
+                         [0.01, 0.01, 0.05, 0.05, 0.10, 0.50, 1.00, 5.00])
+
     def test_symbols(self):
         self.assertEqual(why(order(symbol="M&M", qty="1"))[0], "PASS")
         self.assertEqual(why(order(symbol="500325", exchange="BSE", qty="1"))[0], "BLOCK")  # no price for it
@@ -177,7 +186,10 @@ class PaperFlow(unittest.TestCase):
             pf = json.load(fh)
         pos = pf["positions"][0]
         self.assertEqual((pos["ticker"], pos["shares"]), ("TCS", 8.0))  # 25% cap = 25,000 -> 8 x 3,000
-        self.assertAlmostEqual(pf["cash"], 100000 - 8 * 3000 * 1.0012, places=2)
+        # market buy: 0.02% slippage, then the real CNC charges (brokerage, STT, NSE, SEBI, stamp, GST)
+        base = 3000 * 1.0002
+        ch = ticket.nse_charges("buy", 8, base, "CNC", "NSE")
+        self.assertAlmostEqual(pf["cash"], 100000 - 8 * round(base + ch["total"] / 8, 4), places=2)
         code, out = self.t("simulate", "--index", "1", "--prices", self.p["prices.json"],
                            "--portfolio", self.p["portfolio.json"])
         self.assertEqual(code, 1)
@@ -190,6 +202,82 @@ class PaperFlow(unittest.TestCase):
         self.assertIn("simulate is for paper mode only",
                       self.t("simulate", "--index", "1", "--prices", self.p["prices.json"],
                              "--portfolio", self.p["portfolio.json"])[1])
+
+
+class NseCharges(unittest.TestCase):
+    def test_delivery_buy_of_one_lakh(self):
+        c = ticket.nse_charges("buy", 100, 1000.0, "CNC", "NSE")
+        self.assertEqual((c["brokerage"], c["stt"], c["exchange"], c["sebi"], c["stamp"], c["dp"]),
+                         (20.0, 100.0, 2.97, 0.1, 15.0, 0.0))
+        self.assertAlmostEqual(c["gst"], (20 + 2.97 + 0.1) * 0.18, places=2)
+        self.assertAlmostEqual(c["total"], 142.22, places=2)
+
+    def test_delivery_sell_pays_stt_and_dp_but_no_stamp(self):
+        c = ticket.nse_charges("sell", 100, 1000.0, "CNC", "NSE")
+        self.assertEqual((c["stt"], c["stamp"], c["dp"]), (100.0, 0.0, 15.34))
+
+    def test_intraday_pays_stt_on_the_sell_only(self):
+        buy = ticket.nse_charges("buy", 100, 1000.0, "MIS", "NSE")
+        sell = ticket.nse_charges("sell", 100, 1000.0, "MIS", "NSE")
+        self.assertEqual((buy["stt"], buy["stamp"], sell["stt"], sell["stamp"], sell["dp"]), (0.0, 3.0, 25.0, 0.0, 0.0))
+
+    def test_small_order_brokerage_and_overrides(self):
+        self.assertEqual(ticket.nse_charges("buy", 1, 1000.0)["brokerage"], 0.3)  # 0.03% under the Rs 20 cap
+        self.assertEqual(ticket.nse_charges("buy", 100, 1000.0, rates={"brokerage_per_order": 0, "brokerage_pct": 0})
+                         ["brokerage"], 0.0)
+
+    def test_limit_fill_has_no_slippage_and_legacy_flat_percent_still_works(self):
+        o = order(type="limit", limit_price="3000.00", qty="10")
+        fill, ch = ticket.sim_price(o, {}, {})
+        self.assertEqual(ch["slippage_pct"], 0.0)
+        self.assertAlmostEqual(fill, 3000 + ch["total"] / 10, places=3)
+        self.assertEqual(ticket.sim_price(o, {}, {"sim_cost_pct": 0.12})[0], 3003.6)
+
+
+class NseHolidayList(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d)
+        self.saved = (dict(alerts.NSE_HOLIDAYS), set(alerts.NSE_YEARS))
+        self.addCleanup(self.restore)
+
+    def restore(self):
+        alerts.NSE_HOLIDAYS.clear()
+        alerts.NSE_HOLIDAYS.update(self.saved[0])
+        alerts.NSE_YEARS.clear()
+        alerts.NSE_YEARS.update(self.saved[1])
+
+    def run_cli(self, *args):
+        buf = io.StringIO()
+        with redirect_stdout(buf), redirect_stderr(buf):
+            code = alerts.main(list(args))
+        return code, buf.getvalue()
+
+    def test_a_later_year_loads_from_a_saved_holiday_master(self):
+        # same shape as NSE's holiday-master; the dates here are made up for the test, not NSE's 2027 list
+        src = os.path.join(self.d, "hm.json")
+        with open(src, "w") as fh:
+            json.dump({"CM": [{"tradingDate": "26-Jan-2027", "weekDay": "Tuesday", "description": "Republic Day"},
+                              {"tradingDate": "10-Mar-2027", "weekDay": "Wednesday", "description": "Test Day"}]}, fh)
+        cache = os.path.join(self.d, "state", "nse_holidays.json")
+        code, out = self.run_cli("holidays", "--year", "2027", "--holidays-file", cache)
+        self.assertEqual(code, 1)
+        self.assertIn("not loaded", out)
+        code, out = self.run_cli("holidays", "--from-file", src, "--holidays-file", cache, "--year", "2027")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Saved 2 NSE holidays for 2027", out)
+        self.assertIn("2027-03-10 Wed  Test Day", out)
+        st = alerts.market_status(alerts.parse_now("2027-03-10T10:00", "IN"), "IN")
+        self.assertEqual((st["open"], st["reason"], st["calendar_known"]), (False, "NSE holiday: Test Day", True))
+
+    def test_the_2026_fixture_parses_the_same_way(self):
+        with open(os.path.join(FIX, "trader-alerts", "nse-holidays-2026.json")) as fh:
+            hols = alerts.parse_holiday_master(json.load(fh))
+        self.assertEqual(sorted(hols), sorted(k for k in self.saved[0] if k.startswith("2026")))
+
+    def test_bad_lists_are_refused(self):
+        with self.assertRaises(alerts.AlertError):
+            alerts.parse_holiday_master({"FO": []})
 
 
 class NseClock(unittest.TestCase):

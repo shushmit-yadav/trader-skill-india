@@ -16,8 +16,11 @@ things around the one moment that matters, your yes:
             placed (with the broker's order id), denied, or failed.
   fill      adds a filled order to trader/portfolio.json as a tax lot.
   simulate  paper mode: fills an approved order locally at the quote in
-            trader/prices.json (or its limit price) less estimated costs
-            ("sim_cost_pct", default 0.12), and books it into the portfolio.
+            trader/prices.json (or its limit price), with slippage on market
+            orders and the real NSE/BSE charges for its product (CNC or MIS):
+            brokerage, STT, exchange fee, SEBI fee, stamp duty, GST and the DP
+            charge on delivery sells. Override rates under "charges" in the
+            config. Books it into the portfolio.
             This is how India paper trading works: NSE/BSE brokers have no
             paper account.
   log       prints today's decisions.
@@ -484,9 +487,60 @@ def cmd_result(a):
     return 0
 
 
-def sim_price(order, prices, cost_pct):
-    """Fill price for a simulated order: limit price, else the quote, plus or minus costs."""
+# NSE/BSE equity charges for simulated fills, per order leg. Rates as charged in Dec 2026 (STT, stamp duty, NSE
+# transaction charge, SEBI fee, GST), the same stack as algo-lab's strategy/costs.py (itself from market-lab,
+# github.com/heysanjeevv/market-lab, MIT). Brokerage and DP charge vary by broker: set yours in the config.
+IN_CHARGES = {
+    "brokerage_per_order": 20.0,   # Rs, flat cap per executed order
+    "brokerage_pct": 0.03,         # % of order value, if lower than the cap (0 = always the flat fee)
+    "stt_delivery_pct": 0.1,       # CNC: on the buy and the sell
+    "stt_intraday_sell_pct": 0.025,  # MIS: sell side only
+    "exchange_pct": {"NSE": 0.00297, "BSE": 0.00375},  # transaction charge, % of value
+    "sebi_per_crore": 10.0,        # Rs per Rs 1 crore
+    "stamp_delivery_buy_pct": 0.015,
+    "stamp_intraday_buy_pct": 0.003,
+    "gst_pct": 18.0,               # on brokerage + exchange + SEBI
+    "dp_charge": 15.34,            # Rs per stock sold from delivery (CNC) per day, incl. GST (Zerodha's; varies)
+    "slippage_pct": 0.02,          # market orders only, against you
+}
+
+
+def nse_charges(side, qty, price, product="CNC", exchange="NSE", rates=None):
+    """Rupee charges for ONE executed order leg. Returns a dict with each part and "total"."""
+    r = dict(IN_CHARGES)
+    r.update(rates or {})
+    value = float(qty) * float(price)
+    delivery = str(product or "CNC").upper() != "MIS"
+    flat, pct = float(r["brokerage_per_order"]), float(r["brokerage_pct"] or 0)
+    brokerage = min(flat, value * pct / 100.0) if pct else flat
+    if delivery:
+        stt = value * float(r["stt_delivery_pct"]) / 100.0
+    else:
+        stt = value * float(r["stt_intraday_sell_pct"]) / 100.0 if side == "sell" else 0.0
+    ex = r["exchange_pct"]
+    ex_pct = float(ex.get(str(exchange or "NSE").upper(), ex.get("NSE", 0)) if isinstance(ex, dict) else ex)
+    exchange_fee = value * ex_pct / 100.0
+    sebi = value * float(r["sebi_per_crore"]) / 1e7
+    stamp = value * float(r["stamp_delivery_buy_pct" if delivery else "stamp_intraday_buy_pct"]) / 100.0 \
+        if side == "buy" else 0.0
+    gst = (brokerage + exchange_fee + sebi) * float(r["gst_pct"]) / 100.0
+    dp = float(r["dp_charge"]) if delivery and side == "sell" else 0.0
+    parts = {"brokerage": brokerage, "stt": stt, "exchange": exchange_fee, "sebi": sebi, "stamp": stamp,
+             "gst": gst, "dp": dp}
+    parts = {k: round(v, 2) for k, v in parts.items()}
+    parts["total"] = round(sum(parts.values()), 2)
+    return parts
+
+
+def sim_price(order, prices, cfg=None):
+    """(fill price per share incl. charges, breakdown) for a simulated order.
+
+    Base price: the limit price, else the quote moved by slippage_pct against you. Then the order's real NSE/BSE
+    charges (nse_charges) are spread over its shares. A legacy "sim_cost_pct" in the config replaces all of
+    that with a flat percent."""
+    cfg = cfg or {}
     typ = str(order.get("type", "market")).lower()
+    side = str(order.get("side", "")).lower()
     if typ == "limit":
         p = float(order["limit_price"])
     elif typ == "market":
@@ -496,8 +550,19 @@ def sim_price(order, prices, cost_pct):
         p = float(p)
     else:
         raise TicketError("the simulator fills market and limit orders only, not %s" % typ)
-    k = 1 + cost_pct / 100.0 if order.get("side") == "buy" else 1 - cost_pct / 100.0
-    return round(p * k, 4)
+    if cfg.get("sim_cost_pct") is not None:
+        k = float(cfg["sim_cost_pct"]) / 100.0
+        return round(p * (1 + k if side == "buy" else 1 - k), 4), {"model": "flat %s%%" % cfg["sim_cost_pct"]}
+    rates = cfg.get("charges") or {}
+    slip = float(rates.get("slippage_pct", IN_CHARGES["slippage_pct"])) if typ == "market" else 0.0
+    base = p * (1 + slip / 100.0) if side == "buy" else p * (1 - slip / 100.0)
+    qty = float(order["qty"])
+    ch = nse_charges(side, qty, base, order.get("product") or "CNC",
+                     order.get("exchange") or cfg.get("exchange") or "NSE", rates)
+    per = ch["total"] / qty
+    fill = base + per if side == "buy" else base - per
+    ch.update({"model": "NSE/BSE charges", "base_price": round(base, 4), "slippage_pct": slip})
+    return round(fill, 4), ch
 
 
 def cmd_simulate(a):
@@ -513,15 +578,18 @@ def cmd_simulate(a):
         raise TicketError("the simulator needs a share qty, not a notional amount")
     pdoc = read_json(a.prices, "prices", required=False) or {}
     prices = {str(k).upper(): v for k, v in (pdoc.get("prices", pdoc) if isinstance(pdoc, dict) else {}).items()}
-    price = sim_price(order, prices, float(cfg.get("sim_cost_pct", 0.12)))
+    price, charges = sim_price(order, prices, cfg)
     apply_fill(a.portfolio, cfg, rec["symbol"], rec["side"], order["qty"], price, today)
     state["orders"].append({"at": now_iso(), "date": today, "index": a.index, "fingerprint": fp,
                             "symbol": rec["symbol"], "side": rec["side"], "plain": rec["plain"],
                             "status": "placed", "broker_order_id": "SIM-" + fp, "simulated": True,
-                            "filled_qty": str(order["qty"]), "filled_price": price})
+                            "filled_qty": str(order["qty"]), "filled_price": price, "charges": charges})
     write_json(a.state, state)
-    print("Simulated: %s, filled at %s per share incl. estimated costs. Booked into %s."
+    print("Simulated: %s, filled at %s per share incl. charges. Booked into %s."
           % (rec["plain"], price, a.portfolio))
+    if charges.get("total") is not None:
+        print("Charges: brokerage %(brokerage)s, STT %(stt)s, exchange %(exchange)s, SEBI %(sebi)s, stamp %(stamp)s, "
+              "GST %(gst)s, DP %(dp)s = Rs %(total)s." % charges)
     return 0
 
 

@@ -70,8 +70,11 @@ With `"market": "IN"` in the config, these also block:
 - `product` other than CNC, or MIS (intraday) without `"allow_intraday": true`
 - `type` other than market / limit / stop (SL-M) / stop_limit (SL), and
   `time_in_force` other than day / ioc
-- a limit or stop price that is not a multiple of `tick_size` (default 0.01;
-  check the stock's tick with the broker)
+- a limit or stop price off NSE's tiered tick for that price (Rs 0.01 below
+  Rs 250, 0.05 up to 1,000, 0.10 up to 5,000, 0.50 up to 10,000, 1 up to
+  20,000, 5 above, since 15 Apr 2025), or off `tick_size` if the config sets
+  one. NSE re-sets a stock's tick monthly from last month's close, so near a
+  band edge check the tick with the broker
 - a market order priced from a `trader/prices.json` whose `as_of` is not today
 
 All amounts are shown in rupees.

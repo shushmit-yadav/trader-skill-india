@@ -133,8 +133,13 @@ connector. Adding another broker means adding an entry, not code.
 **Paper mode in India is simulated here**, because Indian brokers have no paper
 account. With `"market": "IN"` and `"paper": true`, after the user's yes run
 `ticket.py simulate --index N`. It fills at the limit price, or for a market
-order at the `trader/prices.json` quote, adjusted by `sim_cost_pct` (default
-0.12%, a rough estimate of STT, stamp duty and fees). It books the fill into
+order at the `trader/prices.json` quote moved 0.02% against you, then adds
+the real charges for that order: brokerage (min of Rs 20 and 0.03%), STT
+(0.1% both sides for CNC delivery, 0.025% on the sell for MIS intraday),
+the NSE (0.00297%) or BSE transaction charge, the SEBI fee, stamp duty (0.015%
+CNC / 0.003% MIS, buy side), 18% GST, and the DP charge (Rs 15.34) on a
+delivery sell. Brokerage and the DP charge differ by broker: set yours under
+`"charges"` in `trader/config.json`. `simulate` prints the breakdown. It books the fill into
 `trader/portfolio.json`, and the same order cannot fill twice. Nothing reaches
 any broker.
 

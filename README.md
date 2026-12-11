@@ -60,7 +60,7 @@ portfolio and prices: INDmoney (read-only) and Zerodha Kite are listed in
 `trader-broker/connectors.json`, and others can be added there. Paper trading is
 simulated locally, because Indian brokers have no paper account. Shareholding,
 insider trades and F&O are not built for India yet. `trader-alerts` already knows the
-NSE clock (`alerts.py clock --market IN`) and can ring on prices your connector wrote
+NSE clock (`alerts.py clock --market IN`; `alerts.py holidays --refresh` loads NSE's list for a new year) and can ring on prices your connector wrote
 (`--source file`). With an IndianAPI key in `INDIANAPI_KEY`, `trader-news` watches Indian
 headlines and corporate actions (`news.py --market IN`) and `trader-analyst` reads quarterly
 results into the screener (`india.py TCS --metrics trader/metrics.json`). `trader-rebalance` and

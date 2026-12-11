@@ -32,8 +32,10 @@ notional), an "exchange" of NSE or BSE (default from the config), a
 "product" of CNC (delivery; MIS intraday only with "allow_intraday": true),
 type market / limit / stop (SL-M) / stop_limit (SL), time_in_force day or
 ioc. F&O contracts are blocked. Prices must be dated today (prices.json
-"as_of"), and limit/stop prices must sit on the tick ("tick_size", default
-0.01). Amounts are rupees; min_order / max_order work as aliases of the
+"as_of"), and limit/stop prices must sit on the tick: NSE's tiered tick for
+that price (0.01 below Rs 250, 0.05 to 1,000, 0.10 to 5,000, 0.50 to 10,000,
+1 to 20,000, 5 above; NSE circular of 15 Apr 2025), or "tick_size" if you set
+one. Amounts are rupees; min_order / max_order work as aliases of the
 *_usd keys.
 
 Exit code 0 when every order passes, 1 when any order is blocked.
@@ -67,6 +69,16 @@ IN_TYPES = {"market", "limit", "stop", "stop_limit"}  # MARKET, LIMIT, SL-M, SL
 IN_TIFS = {"day", "ioc"}
 IN_SYMBOL = re.compile(r"^([A-Z0-9][A-Z0-9&\-]{0,19}|\d{6})$")  # NSE symbol (M&M, BAJAJ-AUTO) or BSE code
 IN_FNO = re.compile(r"\d{2}[A-Z]{3}.*(CE|PE|FUT)$")
+# NSE capital-market tick by price from 15 Apr 2025 (NSE circular CMTR67133). NSE re-sets each stock's tick
+# monthly from the previous month's close, so near a band edge the broker's tick wins.
+NSE_TICKS = ((250.0, 0.01), (1000.0, 0.05), (5000.0, 0.10), (10000.0, 0.50), (20000.0, 1.00), (float("inf"), 5.00))
+
+
+def nse_tick(price):
+    for top, tick in NSE_TICKS:
+        if price <= top:
+            return tick
+    return NSE_TICKS[-1][1]
 
 
 class RiskError(Exception):
@@ -212,9 +224,9 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, pric
                 reasons.append("format: %r orders are not used on NSE/BSE (market, limit, stop, stop_limit)" % typ)
             if tif not in IN_TIFS:
                 reasons.append("format: time_in_force on NSE/BSE is day or ioc, got %r" % tif)
-            tick = _f(c.get("tick_size")) or 0.01
             for k in ("limit_price", "stop_price"):
                 v = _f(o.get(k))
+                tick = _f(c.get("tick_size")) or (nse_tick(v) if v else 0.01)
                 if v and abs(v / tick - round(v / tick)) > 1e-6:
                     reasons.append("format: %s %s is not a multiple of the %s tick" % (k, o[k], _num(tick)))
         elif notional is not None and (typ != "market" or tif != "day"):
