@@ -1,15 +1,16 @@
-# The Trader skill
+# The Trader skill for India
 
-11 Claude skills that copy the investors you trust, watch the news and Congress, size every trade to your budget, and never place an order without your yes.
+11 Claude skills for investing on NSE and BSE: size every trade to your budget in rupees, watch the news and results, track your capital gains, check risk, and never place an order without your yes.
 
-Free, MIT, no signup, no API key. The tools are plain Python that read public
-data: SEC EDGAR, the House Clerk, news feeds.
+Built for Indian investors first: rupees, whole shares, NSE/BSE order types
+(CNC, MIS, market, limit, SL, SL-M), the NSE clock in IST, Indian
+capital-gains tax, and connectors for Zerodha Kite, INDmoney and NSE market
+data. The same tools still work for US stocks, and two skills (copycat and
+pelosi) read US filings only.
 
-One reverse-engineers the investor you want to copy, straight from their 13F
-filing. Another monitors breaking news on every stock you hold. One manages your
-budget: every dollar sized, a cash buffer kept, no stock over your cap. And the
-craziest one is the Pelosi skill: it reads the stock trades members of Congress
-disclose, the minute the filing posts.
+Free, MIT, no signup. The tools are plain Python with nothing to pip install.
+Indian news and results use your own IndianAPI key; US data comes from SEC
+EDGAR, the House Clerk and news feeds.
 
 And no trade goes through until you say yes. Nothing in this pack can place an
 order on its own. Paper trading is the default.
@@ -50,20 +51,36 @@ script to identify itself: put your name and email in `trader/config.json`
 (`"sec_user_agent": "Your Name you@example.com"`) or in the `SEC_USER_AGENT`
 environment variable.
 
+## India mode (NSE/BSE)
+
+Start from `trader-budget/config.india.example.json` (`"market": "IN"`). Budget,
+risk and broker then work in rupees and whole shares, with NSE/BSE order types
+(CNC delivery, market/limit/SL/SL-M). Any MCP connector can supply your
+portfolio and prices: INDmoney (read-only) and Zerodha Kite are listed in
+`trader-broker/connectors.json`, and others can be added there. Paper trading is
+simulated locally, because Indian brokers have no paper account. Shareholding,
+insider trades and F&O are not built for India yet. `trader-alerts` already knows the
+NSE clock (`alerts.py clock --market IN`) and can ring on prices your connector wrote
+(`--source file`). With an IndianAPI key in `INDIANAPI_KEY`, `trader-news` watches Indian
+headlines and corporate actions (`news.py --market IN`) and `trader-analyst` reads quarterly
+results into the screener (`india.py TCS --metrics trader/metrics.json`). `trader-rebalance` and
+`trader-tax` have an India mode too: whole-share NSE orders, the April-March financial year,
+STCG/LTCG set-off and the Rs 1.25 lakh LTCG exemption, and no wash-sale rule.
+
 ## The eleven
 
 | command | job | what it does |
 | --- | --- | --- |
-| `/trader-copycat` | Reverse Engineer | Reads an investor's 13F-HR on SEC EDGAR and rebuilds their portfolio as weights you can copy, with what they bought, added, trimmed and sold since last quarter. |
-| `/trader-news` | News Monitor | Watches headlines and SEC filings (8-Ks) for every stock you hold and flags what touches them. |
-| `/trader-budget` | Budget Manager | Sizes every position to your budget, keeps a cash buffer and caps any one stock. |
-| `/trader-pelosi` | Pelosi Tracker | Reads Congress's stock-trade disclosures (House PTRs) as soon as they post, turns each PDF into clean rows and alerts you once per new filing. |
-| `/trader-analyst` | Earnings Analyst | Pulls each company's reported numbers from SEC XBRL (revenue, net income, diluted EPS, margins, growth) and its latest earnings release. |
+| `/trader-copycat` | Reverse Engineer (US) | Reads a US fund's 13F-HR on SEC EDGAR and rebuilds its portfolio as weights you can copy, with what it bought, added, trimmed and sold since last quarter. No NSE/BSE holdings yet. |
+| `/trader-news` | News Monitor | Watches headlines and corporate actions (dividends, board meetings, splits, bonus) for every NSE/BSE stock you hold, or headlines and 8-Ks for US stocks. |
+| `/trader-budget` | Budget Manager | Sizes every position to your budget in whole shares, keeps a cash buffer and caps any one stock. |
+| `/trader-pelosi` | Pelosi Tracker (US) | Reads the US Congress's stock-trade disclosures (House PTRs) as soon as they post and alerts you once per new filing. |
+| `/trader-analyst` | Earnings Analyst | Quarterly results for NSE/BSE companies (sales, OPM, net profit, EPS, year on year), or SEC XBRL numbers for US companies. |
 | `/trader-screener` | Stock Screener | Screens companies against your own rules and ranks what passes. |
 | `/trader-risk` | Risk Manager | Checks every proposed order against your limits and blocks anything over them. |
 | `/trader-broker` | Order Executor | Turns an approved order into the exact ticket your brokerage connector receives, and records your yes. It never places anything itself. |
-| `/trader-tax` | Tax Optimizer | Tracks cost-basis lots, gains and losses, tax-loss harvesting candidates and wash sales. |
-| `/trader-alerts` | Price Alerts | Rings when a price target, a stop or the opening bell hits, with the real NYSE calendar. |
+| `/trader-tax` | Tax Optimizer | Tracks cost-basis lots, STCG and LTCG, set-off and the Rs 1.25 lakh exemption, and harvesting candidates (wash sales for the US). |
+| `/trader-alerts` | Price Alerts | Rings when a price target, a stop or the opening bell hits, with the NSE (or NYSE) calendar. |
 | `/trader-rebalance` | Rebalancer | Brings the portfolio back to its target weights when it drifts past your band. |
 
 ## How to use it
@@ -103,22 +120,6 @@ An example: copying Berkshire Hathaway with $5,000.
    **`/trader-alerts`** rings on your price levels.
 6. Every quarter: **`/trader-copycat`** diffs the new 13F against the last one,
    and **`/trader-rebalance`** proposes the trades to match it again.
-
-## India mode (NSE/BSE)
-
-Start from `trader-budget/config.india.example.json` (`"market": "IN"`). Budget,
-risk and broker then work in rupees and whole shares, with NSE/BSE order types
-(CNC delivery, market/limit/SL/SL-M). Any MCP connector can supply your
-portfolio and prices: INDmoney (read-only) and Zerodha Kite are listed in
-`trader-broker/connectors.json`, and others can be added there. Paper trading is
-simulated locally, because Indian brokers have no paper account. Shareholding,
-insider trades and F&O are not built for India yet. `trader-alerts` already knows the
-NSE clock (`alerts.py clock --market IN`) and can ring on prices your connector wrote
-(`--source file`). With an IndianAPI key in `INDIANAPI_KEY`, `trader-news` watches Indian
-headlines and corporate actions (`news.py --market IN`) and `trader-analyst` reads quarterly
-results into the screener (`india.py TCS --metrics trader/metrics.json`). `trader-rebalance` and
-`trader-tax` have an India mode too: whole-share NSE orders, the April-March financial year,
-STCG/LTCG set-off and the Rs 1.25 lakh LTCG exemption, and no wash-sale rule.
 
 ## The tools
 

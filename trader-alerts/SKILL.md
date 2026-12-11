@@ -2,14 +2,17 @@
 name: trader-alerts
 description: >-
   Price Alerts. Rings when a price target, a stop or the opening bell hits:
-  above / below / stop rules, percent moves from the previous close, and the
-  NYSE opening bell, each ringing once so you are not spammed. Knows NYSE
-  hours with the 2026 and 2027 holidays and 1:00 p.m. early closes, fetches
-  free delayed quotes (Yahoo chart JSON, Stooq CSV) one ticker at a time, and
-  writes trader/prices.json for the other skills. Use when the user says
-  "alert me when", "tell me if AAPL hits", "set a stop", "price target",
-  "watch my stocks", "is the market open", "when does the market open",
-  "get me prices", or to refresh prices before sizing, risk or tax.
+  above, below, stop and target rules and percent moves from the previous
+  close, each ringing once so you are not spammed. Knows the NSE clock (09:15
+  to 15:30 IST, the 2026 NSE trading holidays, the Diwali Muhurat session) and
+  the NYSE clock (holidays and early closes). Indian prices come from your
+  NSE, INDmoney or Kite connector via trader/prices.json, or Yahoo SYMBOL.NS;
+  it writes trader/prices.json for the other skills. Use when the user says
+  "alert me when Reliance crosses 1500", "tell me if HDFC Bank falls below",
+  "watch my stop", "set a price target", "watch my stocks", "is the market
+  open today", "is NSE open", "is tomorrow a market holiday", "when does the
+  market open", "get me prices", or to refresh prices before sizing, risk or
+  tax.
 argument-hint: "[ticker] [price]"
 ---
 

@@ -1,14 +1,16 @@
 ---
 name: trader-news
 description: >-
-  The News Monitor. Watches breaking market news and SEC filings for the
-  stocks you hold (or are about to copy): Yahoo Finance headlines per ticker
-  and each company's 8-K filings on SEC EDGAR (earnings, CEO changes, deals,
-  restatements, bankruptcy). Shows only what is new since the last check,
-  newest first, flags what touches your positions and why it matters, and
-  never repeats an item. Use when the user says "any news on my stocks",
-  "what's happening with Apple", "monitor the news", "watch my portfolio",
-  "did anything break", "check the 8-Ks", or "morning briefing".
+  The News Monitor. Watches news on the stocks you hold or watch. For NSE/BSE
+  stocks (market IN) it reads IndianAPI headlines and corporate actions per
+  stock: dividends, board meetings (including results dates), AGMs, splits,
+  bonus and rights issues, with your own INDIANAPI_KEY. For US stocks it reads
+  Yahoo Finance headlines and SEC 8-K filings. Shows only what is new since
+  the last check, newest first, flags what touches your positions and why it
+  matters, and never repeats an item. Use when the user says "any news on
+  Reliance", "why is TCS falling", "news on my holdings", "is a dividend or
+  bonus coming", "when is the board meeting", "corporate actions", "morning
+  briefing", "monitor the news", "did anything break", or "check the 8-Ks".
 argument-hint: "[tickers]"
 ---
 

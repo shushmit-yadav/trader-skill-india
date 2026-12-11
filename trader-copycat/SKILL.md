@@ -1,15 +1,17 @@
 ---
 name: trader-copycat
 description: >-
-  The Reverse Engineer. Reads a famous investor's public SEC filings (the
-  quarterly 13F-HR, plus Form 4 if you want the insider trades) and rebuilds
-  their portfolio as weights you can copy: every position, its share of the
-  fund, what they bought, added, trimmed and sold since the last quarter, with
-  tickers matched to every CUSIP. Then it writes trader/targets.json so the
-  budget skill can size it to your money. Use when the user says "copy
-  Buffett", "copy Berkshire", "what does Ackman own", "reverse engineer this
-  investor", "show me their 13F", "what did they buy last quarter", "copy the
-  top 5", or names any fund or famous investor.
+  The Reverse Engineer, for US funds only. Reads a US fund's public SEC
+  filings (the quarterly 13F-HR, plus Form 4 for insider trades) and rebuilds
+  its portfolio as weights you can copy: every position, its share of the
+  fund, what it bought, added, trimmed and sold since last quarter, with
+  tickers matched to every CUSIP. Writes trader/targets.json for /trader-
+  budget. A 13F has no NSE/BSE holdings, and Indian shareholding patterns and
+  bulk or block deals are not built yet, so for an Indian investor
+  (Jhunjhunwala, Damani, Kacholia, a mutual fund) say that plainly instead of
+  running it. Use when the user says "copy Buffett", "copy Berkshire", "what
+  does Ackman own", "reverse engineer this US fund", "show me their 13F",
+  "what did they buy last quarter", "copy the top 5", or names a US fund.
 argument-hint: "[investor, fund or CIK] [--top N]"
 ---
 

@@ -1,16 +1,18 @@
 ---
 name: trader-broker
 description: >-
-  Order Executor. Places APPROVED orders through your brokerage connector, one
-  at a time, and never without your explicit yes. Shows each order as a plain
-  ticket plus the exact JSON for Alpaca's place_stock_order, records your yes
-  word for word, then Claude's own Allow once / Deny card asks again. Covers
-  setting up Alpaca's official MCP server in Claude Desktop (paper trading by
-  default, keys in env vars, never in chat), the Interactive Brokers connector
-  (orders go to your IBKR account for your approval), and setting order tools
-  to "Needs approval". Use when the user says "place the orders", "buy it",
-  "execute", "send it to my broker", "connect Alpaca", "connect Interactive
-  Brokers", "set up paper trading", or after /trader-risk passes.
+  Order Executor. Turns an APPROVED order into the exact ticket for your
+  broker, one at a time, and never without your explicit yes. For India:
+  Zerodha Kite (place_order with NSE/BSE, CNC or MIS, MARKET, LIMIT, SL or
+  SL-M, tool names to verify against the server), INDmoney (read-only, so a
+  manual ticket for the INDmoney app), and local paper fills, since Indian
+  brokers have no paper account. For the US: Alpaca's MCP server (paper by
+  default) and the Interactive Brokers connector. Records your yes word for
+  word, then Claude's own Allow once / Deny card asks again. Keys stay in env
+  vars, never in the chat. Use when the user says "place the order", "buy it",
+  "execute", "send it to Zerodha", "send it to my broker", "connect Kite",
+  "connect INDmoney", "paper trade it", "connect Alpaca", or after /trader-
+  risk passes.
 argument-hint: "[order number]"
 ---
 

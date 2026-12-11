@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "trader-skill-india",
-  "description": "The Trader skill pack for Claude",
+  "description": "The Trader skill pack for Claude, for Indian investors",
   "owner": {
     "name": "Shushmit Yadav",
     "url": "https://github.com/shushmit-yadav"
@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "trader-skill-india",
-      "description": "Eleven Claude skills for investing: copy a famous investor's 13F, watch the news, size trades to your budget, track Congress's stock disclosures, read earnings, screen, check risk, place approved orders, harvest tax losses, price alerts and rebalancing.",
+      "description": "Eleven Claude skills for investing on NSE/BSE (and US stocks): size trades in rupees, watch news and corporate actions, read quarterly results, screen, check risk, place approved orders via Zerodha Kite or a manual INDmoney ticket, track STCG/LTCG, price alerts on the NSE clock and rebalancing. Copycat (13F) and Pelosi read US filings.",
       "source": "./",
       "category": "productivity",
       "homepage": "https://github.com/shushmit-yadav/trader-skill-india"
