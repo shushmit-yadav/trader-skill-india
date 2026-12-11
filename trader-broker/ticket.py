@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Order tickets and the decision log for trader-broker. Standard library only.
 
-This tool never talks to a broker and never places anything. It does three
-things around the one moment that matters, your yes:
+This tool places nothing on its own. It works around the one moment that
+matters, your yes:
 
   show      renders each proposed order as a plain-English ticket plus the
             exact JSON Claude will send to Alpaca's place_stock_order tool.
@@ -23,11 +23,20 @@ things around the one moment that matters, your yes:
             config. Books it into the portfolio.
             This is how India paper trading works: NSE/BSE brokers have no
             paper account.
+  send      LIVE INDmoney or Groww only: sends ONE approved order through
+            algo-lab (python -m agent order send, the broker's own API) and
+            records placed or failed with the broker's order id. It refuses
+            unless "paper" is false, trader-risk passed this exact order today
+            and your yes for it is on record. Claude runs it with the Bash tool,
+            so Claude's own Allow once / Deny card asks again; never add it to
+            the always-allowed commands. --dry-run shows the broker request and
+            sends nothing (works in paper mode too).
   log       prints today's decisions.
 
 Connectors: "broker" in trader/config.json names an entry in connectors.json
-(alpaca, kite, indmoney, ...). An entry with an order tool gets the exact tool
-call with its field names; a read-only one (indmoney) gets a manual ticket.
+(alpaca, kite, indmoney, groww, ...). An entry with an order tool gets the
+exact tool call with its field names; an algo-lab entry (indmoney, groww) is
+sent with ticket.py send; a read-only one gets a manual ticket.
 
     python3 ticket.py show                    # every order, READY or not
     python3 ticket.py show --index 1 --json   # one ticket as JSON
@@ -35,6 +44,8 @@ call with its field names; a read-only one (indmoney) gets a manual ticket.
     python3 ticket.py result --index 1 --status placed --broker-id 61e6...
     python3 ticket.py fill --symbol AAPL --side buy --qty 3.6628 --price 341.27
     python3 ticket.py simulate --index 1
+    python3 ticket.py send --index 1 --dry-run   # INDmoney/Groww: what would be sent
+    python3 ticket.py send --index 1             # INDmoney/Groww LIVE: sends it
     python3 ticket.py log
 
 Everything is written to trader/state/broker.json (append only).
@@ -46,6 +57,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 
 ALPACA_FIELDS = ("symbol", "side", "qty", "notional", "type", "time_in_force", "limit_price",
@@ -133,6 +145,12 @@ def connector(cfg):
 def order_tool(cfg):
     c = connector(cfg)
     return ((c or {}).get("orders") or {}).get("tool") if c else ("place_stock_order" if cfg.get("broker", "alpaca") == "alpaca" else None)
+
+
+def algolab_broker(cfg):
+    """"indmoney" or "groww" when this broker's orders go through algo-lab, else None."""
+    spec = (connector(cfg) or {}).get("orders") or {}
+    return spec.get("broker") if spec.get("via") == "algo-lab" else None
 
 
 def tool_input(order, conn=None):
@@ -274,7 +292,7 @@ def status_of(order, risk, state, today):
     if rec:
         st = rec.get("status")
         if st == "approved":
-            return False, "APPROVED by you at %s, waiting for the place_stock_order call" % rec.get("at"), rv
+            return False, "APPROVED by you at %s, waiting to be sent" % rec.get("at"), rv
         return False, "DONE: %s at %s" % (st, rec.get("at")), rv
     return True, "READY: trader-risk PASS, waiting for your yes", rv
 
@@ -296,9 +314,15 @@ def render(order, idx, total, cfg, risk, state, today):
     for w in (rv or {}).get("warnings", []):
         lines.append("  note: " + w)
     tool = order_tool(cfg)
+    via = algolab_broker(cfg)
     if sim:
         lines.append("  Nothing goes to a broker: after your yes, ticket.py simulate fills it at the quote")
         lines.append("  in trader/prices.json less estimated costs and books it into trader/portfolio.json.")
+    elif via:
+        lines.append("  After your yes, ticket.py send --index %d sends it to %s through algo-lab" % (idx, name))
+        lines.append("  (python -m agent order send, %s's own API). Check the request first with --dry-run." % name)
+        for w in via_warnings(order, via):
+            lines.append("  note: " + w)
     elif broker == "ibkr":
         lines.append("  Claude drafts this with the Interactive Brokers connector. IBKR sends it to your")
         lines.append("  IBKR account, and it only goes to the market after you approve it there.")
@@ -311,7 +335,7 @@ def render(order, idx, total, cfg, risk, state, today):
         lines.append("  then record it: ticket.py result --index %d --status placed" % idx)
     if ready:
         lines.append("  Reply \"yes\" to %s this one order, or \"no\" to skip it." % ("simulate" if sim else "place"))
-        if tool and broker != "ibkr" and not sim:
+        if (tool or via) and broker != "ibkr" and not sim:
             lines.append("  Claude's own card then asks again: Allow once places it, Deny stops it.")
     return "\n".join(lines), ready
 
@@ -321,7 +345,8 @@ def ticket_json(order, idx, cfg, risk, state, today):
     return {"index": idx, "ready": ready, "status": label, "plain": plain(order),
             "fingerprint": fingerprint(order), "paper": bool(cfg.get("paper", True)),
             "broker": cfg.get("broker", "alpaca"), "simulated": simulated(cfg),
-            "tool": None if simulated(cfg) else order_tool(cfg),
+            "tool": None if simulated(cfg) else (order_tool(cfg) or
+                                                 ("algo-lab agent order" if algolab_broker(cfg) else None)),
             "tool_input": tool_input(order, connector(cfg)), "why": order.get("why", "")}
 
 
@@ -437,6 +462,8 @@ def cmd_approve(a):
     tool = order_tool(cfg)
     if simulated(cfg):
         print("Paper mode: run ticket.py simulate --index %d to fill it locally." % a.index)
+    elif algolab_broker(cfg):
+        print("Now run: ticket.py send --index %d (Claude's card asks Allow once / Deny before it runs)." % a.index)
     elif str(cfg.get("broker", "alpaca")).lower() == "ibkr":
         print("Now draft it with the Interactive Brokers connector; approve it in your IBKR account.")
     elif not tool:
@@ -599,6 +626,104 @@ def cmd_simulate(a):
     return 0
 
 
+def via_warnings(order, broker):
+    """What the broker's API will do differently from the ticket."""
+    out = []
+    if order.get("stop_loss_stop_price") or order.get("take_profit_limit_price"):
+        out.append("only the entry is sent: the stop is its own order (its own ticket and yes), the target an alert")
+    typ = str(order.get("type", "market")).lower()
+    if broker == "indmoney":
+        if typ == "market":
+            out.append("INDmoney sends market orders to NSE as a protected limit order")
+        if typ == "stop":
+            out.append("INDmoney has no stop-market: this goes as a smart trigger order with a limit 0.5% past the "
+                       "stop, which may not fill in a fast fall (gap)")
+        if str(order.get("time_in_force", "day")).lower() != "day":
+            out.append("INDmoney takes DAY orders only; send will refuse this one")
+    return out
+
+
+def run_algolab(args, order, algo_lab=None, config_path="trader/config.json"):
+    """Run algo-lab's agent with the order JSON on stdin. Returns (exit code, parsed stdout or None, stderr)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    sys.path.insert(0, here)
+    try:
+        import algolab
+    finally:
+        sys.path.pop(0)
+    argv = (["--algo-lab", algo_lab] if algo_lab else []) + list(args)
+    try:
+        cmd, d = algolab.command(argv, config_path=config_path)
+    except algolab.AlgoLabError as e:
+        return 2, None, str(e)
+    p = subprocess.run(cmd, cwd=d, input=json.dumps(order), capture_output=True, text=True)
+    try:
+        doc = json.loads(p.stdout) if p.stdout.strip() else None
+    except ValueError:
+        doc = None
+    return p.returncode, doc, p.stderr.strip()
+
+
+def _error_text(err):
+    try:
+        return json.loads(err.splitlines()[-1]).get("error") or err
+    except (ValueError, IndexError, AttributeError):
+        return err or "no answer from algo-lab"
+
+
+def cmd_send(a):
+    orders, cfg, risk, state, today = _load(a)
+    broker = algolab_broker(cfg)
+    if not broker:
+        raise TicketError("send is for brokers that go through algo-lab (indmoney, groww); \"broker\" here is %s"
+                          % cfg.get("broker", "alpaca"))
+    order = _pick(orders, a.index)
+    fp = fingerprint(order)
+    if a.dry_run:
+        code, doc, err = run_algolab(["order", "build", "--broker", broker, "--fingerprint", fp], order,
+                                     a.algo_lab, a.config)
+        if code != 0 or doc is None:
+            raise TicketError("algo-lab refused the order: %s" % _error_text(err))
+        print("DRY RUN, nothing sent. %s would get %s with:" % (broker, doc.get("endpoint")))
+        print(json.dumps(doc.get("request"), indent=2))
+        for w in via_warnings(order, broker):
+            print("note: " + w)
+        return 0
+    if cfg.get("paper", True):
+        raise TicketError("this config is paper (\"paper\": true): use ticket.py simulate; send places REAL orders")
+    rv, why = risk_verdict(risk, fp, today)
+    if rv is None or rv.get("verdict") != "PASS":
+        raise TicketError("order %d has no trader-risk PASS today: %s" % (
+            a.index, why or "; ".join(rv.get("reasons", []))))
+    rec = latest(state, fp, today)
+    if not rec or rec.get("status") != "approved":
+        raise TicketError("order %d has no yes recorded today (%s); approve it first" % (
+            a.index, "already " + rec["status"] if rec else "none"))
+    code, doc, err = run_algolab(["order", "send", "--broker", broker, "--fingerprint", fp, "--real"], order,
+                                 a.algo_lab, a.config)
+    new = {"at": now_iso(), "date": today, "index": a.index, "fingerprint": fp, "symbol": rec["symbol"],
+           "side": rec["side"], "plain": rec["plain"], "broker": broker}
+    for k in ("product", "intent", "max_loss"):
+        if rv.get(k) is not None:
+            new[k] = rv[k]
+    if code == 0 and doc and doc.get("sent"):
+        new.update(status="placed", broker_order_id=str(doc.get("order_id")), endpoint=doc.get("endpoint"),
+                   request=doc.get("request"))
+        state["orders"].append(new)
+        write_json(a.state, state)
+        print("Sent order %d to %s: %s. Broker order id %s." % (a.index, broker, rec["plain"], doc.get("order_id")))
+        print("Check it: algolab.py order status --broker %s --id %s. When it fills, record it:" % (
+            broker, doc.get("order_id")))
+        print("ticket.py fill --symbol %s --side %s --qty Q --price P" % (rec["symbol"], rec["side"]))
+        return 0
+    new.update(status="failed", note=_error_text(err))
+    state["orders"].append(new)
+    write_json(a.state, state)
+    print("Order %d was NOT placed: %s" % (a.index, new["note"]), file=sys.stderr)
+    print("If algo-lab got as far as the broker, check the order book before trying again.", file=sys.stderr)
+    return 1
+
+
 def cmd_fill(a):
     cfg = read_json(a.config, "config", required=False) or {}
     date = a.date or datetime.date.today().isoformat()
@@ -625,7 +750,8 @@ def cmd_log(a):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Order tickets and your yes (trader-broker). Never places orders.")
+    ap = argparse.ArgumentParser(description="Order tickets and your yes (trader-broker). Only send, after your yes, "
+                                             "places an order (INDmoney/Groww through algo-lab).")
     sub = ap.add_subparsers(dest="cmd")
 
     def common(p):
@@ -661,6 +787,11 @@ def main(argv=None):
     p.add_argument("--index", type=int, required=True)
     p.add_argument("--prices", default="trader/prices.json")
     p.add_argument("--portfolio", default="trader/portfolio.json")
+    p = sub.add_parser("send", help="LIVE INDmoney/Groww: send one approved order through algo-lab")
+    common(p)
+    p.add_argument("--index", type=int, required=True)
+    p.add_argument("--dry-run", action="store_true", help="show the broker request, send nothing")
+    p.add_argument("--algo-lab", help="algo-lab checkout (default: $ALGO_LAB_DIR or algo_lab_dir in the config)")
     p = sub.add_parser("fill", help="add a filled order to trader/portfolio.json")
     p.add_argument("--symbol", required=True)
     p.add_argument("--side", required=True, choices=["buy", "sell"])
@@ -679,7 +810,7 @@ def main(argv=None):
         return 1
     try:
         return {"show": cmd_show, "approve": cmd_approve, "decline": cmd_decline, "result": cmd_result,
-                "simulate": cmd_simulate, "fill": cmd_fill, "log": cmd_log}[a.cmd](a)
+                "simulate": cmd_simulate, "send": cmd_send, "fill": cmd_fill, "log": cmd_log}[a.cmd](a)
     except TicketError as e:
         print("ticket.py: %s" % e, file=sys.stderr)
         return 1

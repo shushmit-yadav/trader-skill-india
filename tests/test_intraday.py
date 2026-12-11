@@ -161,9 +161,9 @@ class Wrapper(unittest.TestCase):
             self.assertEqual(algolab.main(["--algo-lab", self.d, "scan", "orb"]), 2)
         self.assertIn("error", buf.getvalue())
 
-    def test_the_four_copies_are_identical(self):
+    def test_every_copy_is_identical(self):
         base = os.path.join(ROOT, "trader-scanner", "algolab.py")
-        for s in ("trader-entry", "trader-exit", "trader-timemachine"):
+        for s in ("trader-entry", "trader-exit", "trader-timemachine", "trader-broker"):
             self.assertTrue(filecmp.cmp(base, os.path.join(ROOT, s, "algolab.py"), shallow=False), s)
 
 
