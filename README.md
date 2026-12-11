@@ -1,6 +1,6 @@
 # The Trader skill for India
 
-11 Claude skills for investing on NSE and BSE: size every trade to your budget in rupees, watch the news and results, track your capital gains, check risk, and never place an order without your yes.
+15 Claude skills for investing and day trading on NSE and BSE: scan and time intraday setups, plan every stop, size every trade in rupees, watch the news and results, track your capital gains, and never place an order without your yes.
 
 Built for Indian investors first: rupees, whole shares, NSE/BSE order types
 (CNC, MIS, market, limit, SL, SL-M), the NSE clock in IST, Indian
@@ -67,7 +67,29 @@ results into the screener (`india.py TCS --metrics trader/metrics.json`). `trade
 `trader-tax` have an India mode too: whole-share NSE orders, the April-March financial year,
 STCG/LTCG set-off and the Rs 1.25 lakh LTCG exemption, and no wash-sale rule.
 
-## The eleven
+## Day trading (NSE intraday, on top of algo-lab)
+
+The four intraday skills run on [algo-lab](https://github.com/shushmit-yadav/algo-lab): its NIFTY 500
+1-minute database, its strategies, its NSE MIS cost model and its backtester, so a signal here is the
+signal algo-lab's Backtest page and live runner see. Point them at your checkout with `ALGO_LAB_DIR`
+(or `"algo_lab_dir"` in `trader/config.json`); each skill's `algolab.py` runs `python -m agent` there.
+
+```bash
+python3 trader-scanner/algolab.py scan premarket --out trader/watchlist.json
+python3 trader-entry/algolab.py entry RELIANCE --strategy orb --live --out trader/entry.json
+python3 trader-exit/algolab.py plan --entry-file trader/entry.json --stop mid --max-loss 1000 --out trader/plan.json
+python3 trader-exit/orders.py                       # entry + SL-M stop -> trader/orders.json
+python3 trader-timemachine/algolab.py replay RELIANCE --strategy bb_break
+python3 trader-risk/check.py                        # day-trade checks on MIS orders
+```
+
+`/trader-risk` then holds the day-trade rules (set them in `trader/config.json`, with
+`"allow_intraday": true`): a stop on every entry, `max_loss_per_trade`, `min_rr`,
+`daily_loss_limit`, `max_trades_per_day`, the `entry_window` (default 09:20-14:30 IST) and the
+`mis_cutoff` (default 15:10). Short entries need `"allow_short_intraday": true`. Exits are never
+blocked by a day limit.
+
+## The fifteen
 
 | command | job | what it does |
 | --- | --- | --- |
@@ -82,6 +104,10 @@ STCG/LTCG set-off and the Rs 1.25 lakh LTCG exemption, and no wash-sale rule.
 | `/trader-tax` | Tax Optimizer | Tracks cost-basis lots, STCG and LTCG, set-off and the Rs 1.25 lakh exemption, and harvesting candidates (wash sales for the US). |
 | `/trader-alerts` | Price Alerts | Rings when a price target, a stop or the opening bell hits, with the NSE (or NYSE) calendar. |
 | `/trader-rebalance` | Rebalancer | Brings the portfolio back to its target weights when it drifts past your band. |
+| `/trader-scanner` | Chart Scanner (intraday) | Scans the NIFTY 500 before the open (20-day breakouts, NR7, inside days, volume) and after it (opening-range breakouts), from algo-lab's 1-minute database and INDmoney. |
+| `/trader-entry` | Entry Timer (intraday) | Watches a stock bar by bar with algo-lab's strategies (ORB, Bollinger Breakout, 9/21 EMA with filters) and says waiting or triggered. |
+| `/trader-exit` | Exit Planner (intraday) | Sets the stop, target and share count before you enter, on NSE's tick and net of MIS charges, and writes the entry and SL-M stop orders. |
+| `/trader-timemachine` | Time Machine (intraday) | Replays the setup on the stock's own history with algo-lab's backtester and real NSE costs, plus 10,000 resampled runs and a verdict. |
 
 ## How to use it
 
@@ -92,6 +118,7 @@ what the last one wrote:
 copycat -> budget -> risk -> broker            (copy an investor)
 news / pelosi / alerts                          (watch, on a schedule)
 analyst -> screener -> budget -> risk -> broker (pick your own)
+scanner -> entry -> exit -> timemachine -> risk -> broker   (day trade, NSE MIS)
 rebalance / tax -> risk -> broker               (maintain)
 ```
 
@@ -199,6 +226,10 @@ trader-broker/     SKILL.md, ticket.py, claude_desktop_config.example.json
 trader-tax/        SKILL.md, lots.py, portfolio.example.json
 trader-alerts/     SKILL.md, alerts.py, alerts.example.json
 trader-rebalance/  SKILL.md, rebalance.py
+trader-scanner/    SKILL.md, algolab.py
+trader-entry/      SKILL.md, algolab.py
+trader-exit/       SKILL.md, algolab.py, orders.py
+trader-timemachine/ SKILL.md, algolab.py
 tests/             unittest suite + offline fixtures
 ```
 
