@@ -87,8 +87,17 @@ files. For any other year it says the holiday list is unknown.
 `--market IN` (or `"market": "IN"` in `trader/config.json`) switches to NSE:
 09:15 to 15:30 IST, with the 2026 holidays from NSE's holiday master. The
 Diwali Muhurat session (8 Nov 2026) is flagged, but its timings come from an
-NSE circular, so check it. 2027 holidays are not published yet, and the clock
-says so. Prices are rupees.
+NSE circular, so check it. Prices are rupees.
+
+Later years: NSE publishes each year's list by circular, usually in December.
+`alerts.py holidays --refresh` downloads NSE's holiday master into
+`trader/state/nse_holidays.json` and the clock uses it from then on. If NSE's
+site refuses the script, the user saves
+https://www.nseindia.com/api/holiday-master?type=trading from a browser and runs
+`alerts.py holidays --from-file <file>`. Until a year is loaded, the clock says
+its holidays are unknown (weekdays count as open), and `alerts.py holidays
+--year 2027` says the list is not loaded. Never type holiday dates from memory
+or an unofficial site.
 
 Quotes: prefer NSE's own connector (`cm_get_stock_quote`, see the `nse` entry
 in `trader-broker/connectors.json`), else another connector's `quote` tool.
