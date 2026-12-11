@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "trader-skill-india",
-      "description": "Eleven Claude skills for investing on NSE/BSE (and US stocks): size trades in rupees, watch news and corporate actions, read quarterly results, screen, check risk, place approved orders via Zerodha Kite or a manual INDmoney ticket, track STCG/LTCG, price alerts on the NSE clock and rebalancing. Copycat (13F) and Pelosi read US filings.",
+      "description": "Fifteen Claude skills for investing and day trading on NSE/BSE (and US stocks): intraday scanner, entry timer, exit planner and time machine on top of algo-lab; size trades in rupees, watch news and corporate actions, read quarterly results, screen, check risk, place approved orders via Zerodha Kite or a manual INDmoney ticket, track STCG/LTCG, price alerts on the NSE clock and rebalancing. Copycat (13F) and Pelosi read US filings.",
       "source": "./",
       "category": "productivity",
       "homepage": "https://github.com/shushmit-yadav/trader-skill-india"

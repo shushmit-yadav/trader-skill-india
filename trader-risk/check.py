@@ -38,6 +38,22 @@ that price (0.01 below Rs 250, 0.05 to 1,000, 0.10 to 5,000, 0.50 to 10,000,
 one. Amounts are rupees; min_order / max_order work as aliases of the
 *_usd keys.
 
+Day trades (India, "product": "MIS" with "allow_intraday": true). An order
+with "intent": "entry" (the default for MIS) opens a trade; "intent": "exit"
+closes one (a stop-loss SL-M, a target or a square-off). Entries also block on:
+  stop          no "stop_loss_stop_price", or one on the wrong side of entry
+  max loss      qty x (entry - stop) over "max_loss_per_trade", measured
+                from the worse of the order's price and the fresh quote
+  reward:risk   target ("take_profit_limit_price") under "min_rr" x the risk
+  day risk      today's placed entries' max loss plus this one over
+                "daily_loss_limit"
+  trades/day    more than "max_trades_per_day" intraday entries today
+  time          outside "entry_window" (default 09:20-14:30 IST), at or after
+                "mis_cutoff" (default 15:10), or the market closed
+  short         a short entry (sell) unless "allow_short_intraday": true
+Getting out is never blocked by a day limit: an exit skips the day-risk,
+trades-per-day, time, cash, short and daily-order checks.
+
 Exit code 0 when every order passes, 1 when any order is blocked.
 The verdicts go to trader/state/risk.json with a fingerprint of each order,
 so trader-broker only shows an order as ready if THIS exact order passed today.
@@ -59,7 +75,7 @@ DEFAULTS = {
 ALPACA_FIELDS = ("symbol", "side", "qty", "notional", "type", "time_in_force", "limit_price",
                  "stop_price", "trail_price", "trail_percent", "extended_hours", "client_order_id",
                  "order_class", "take_profit_limit_price", "stop_loss_stop_price",
-                 "stop_loss_limit_price", "advanced_instructions", "exchange", "product")
+                 "stop_loss_limit_price", "advanced_instructions", "exchange", "product", "intent")
 TYPES = {"market", "limit", "stop", "stop_limit", "trailing_stop"}
 TIFS = {"day", "gtc", "opg", "cls", "ioc", "fok"}
 OCC = re.compile(r"^[A-Z]{1,6}\d{6}[CP]\d{8}$")
@@ -79,6 +95,9 @@ def nse_tick(price):
         if price <= top:
             return tick
     return NSE_TICKS[-1][1]
+
+
+DAY_DEFAULTS = {"entry_window": ["09:20", "14:30"], "mis_cutoff": "15:10", "max_trades_per_day": 5}
 
 
 class RiskError(Exception):
@@ -155,9 +174,78 @@ def placed_today(state, today):
     return out
 
 
-def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, prices_as_of=None):
-    """Pure function. Returns {"results": [...], "pass": n, "block": n, "warnings": [...]}."""
-    c = dict(DEFAULTS)
+def _hm(s):
+    h, m = str(s).split(":")[:2]
+    return int(h) * 60 + int(m)
+
+
+def ist_now():
+    """HH:MM and the weekday in India (UTC+05:30), from the system clock."""
+    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) + datetime.timedelta(hours=5, minutes=30)
+    return now.strftime("%H:%M"), now.weekday()
+
+
+def intraday_checks(o, c, sym, side, qty, ref, quote, day_state, now_hm, weekday):
+    """Reasons to block an MIS entry, and its max loss (None when it cannot be worked out)."""
+    reasons = []
+    stop = _f(o.get("stop_loss_stop_price"))
+    target = _f(o.get("take_profit_limit_price"))
+    q = _f(qty) or 0
+    long_ = side == "buy"
+    if side == "sell" and not c.get("allow_short_intraday"):
+        reasons.append("short: a short intraday entry (sell first); set \"allow_short_intraday\": true to allow it")
+    worst = ref
+    if ref and quote:
+        worst = max(ref, quote) if long_ else min(ref, quote)
+    risk_ps = None
+    if stop is None:
+        reasons.append("stop: a day trade needs a stop (stop_loss_stop_price); plan one with /trader-exit")
+    elif worst:
+        risk_ps = (worst - stop) if long_ else (stop - worst)
+        if risk_ps <= 0:
+            reasons.append("stop: %s is not %s the entry %s" % (_num(stop), "below" if long_ else "above",
+                                                                  _num(worst)))
+            risk_ps = None
+    max_loss = round(q * risk_ps, 2) if risk_ps else None
+    cap = _f(c.get("max_loss_per_trade"))
+    if max_loss is not None and cap and max_loss > cap + CENT:
+        reasons.append("max loss: %s shares x %s to the stop = Rs %s, over your Rs %s max loss per trade"
+                       % (_num(q), _num(round(risk_ps, 2)), _num(max_loss), _num(cap)))
+    min_rr = _f(c.get("min_rr"))
+    if min_rr and risk_ps:
+        if target is None:
+            reasons.append("reward:risk: no target (take_profit_limit_price) to measure against your %s minimum"
+                           % _num(min_rr))
+        else:
+            rr = ((target - worst) if long_ else (worst - target)) / risk_ps
+            if rr < min_rr - 1e-9:
+                reasons.append("reward:risk: %.2f, under your %s minimum" % (rr, _num(min_rr)))
+    limit = _f(c.get("daily_loss_limit"))
+    if limit and max_loss is not None and day_state["risk"] + max_loss > limit + CENT:
+        reasons.append("day risk: Rs %s already at risk today plus Rs %s is over your Rs %s daily loss limit"
+                       % (_num(round(day_state["risk"], 2)), _num(max_loss), _num(limit)))
+    cap_n = int(c.get("max_trades_per_day") or 0)
+    if cap_n and day_state["trades"] >= cap_n:
+        reasons.append("trades/day: %d intraday entries today, your limit is %d" % (day_state["trades"], cap_n))
+    lo, hi = (c.get("entry_window") or DAY_DEFAULTS["entry_window"])[:2]
+    cutoff = c.get("mis_cutoff") or DAY_DEFAULTS["mis_cutoff"]
+    n = _hm(now_hm)
+    if weekday is not None and weekday >= 5:
+        reasons.append("time: the market is closed (weekend)")
+    elif n < _hm("09:15") or n >= _hm("15:30"):
+        reasons.append("time: the market is closed at %s IST (09:15-15:30)" % now_hm)
+    elif n >= _hm(cutoff):
+        reasons.append("time: %s IST is at or after the %s intraday cutoff; no new MIS entries" % (now_hm, cutoff))
+    elif not (_hm(lo) <= n <= _hm(hi)):
+        reasons.append("time: %s IST is outside your %s-%s entry window" % (now_hm, lo, hi))
+    return reasons, max_loss
+
+
+def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, prices_as_of=None, now=None):
+    """Pure function. Returns {"results": [...], "pass": n, "block": n, "warnings": [...]}.
+    now: "HH:MM" India time for the day-trade time checks (default: the system clock)."""
+    c = dict(DAY_DEFAULTS)
+    c.update(DEFAULTS)
     c.update(cfg or {})
     for k in ("min_order", "max_order"):
         if k in (cfg or {}):
@@ -172,7 +260,13 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, pric
     acct, top_warn = account(c, portfolio, prices)
     blocked = {str(b).upper() for b in c.get("blocked") or []}
     done_today = placed_today(state, today)
-    count_today = len(done_today)
+    count_today = len([r for r in done_today if r.get("intent") != "exit"])
+    day_state = {"risk": sum(_f(r.get("max_loss")) or 0 for r in done_today if r.get("intent") == "entry"),
+                 "trades": sum(1 for r in done_today if r.get("intent") == "entry")}
+    if now:
+        now_hm, weekday = now, datetime.date.fromisoformat(today).weekday()
+    else:
+        now_hm, weekday = ist_now()
     placed_keys = {(str(r.get("symbol", "")).upper(), r.get("side")) for r in done_today}
     seen = set()
     results = []
@@ -187,6 +281,13 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, pric
         tif = str(o.get("time_in_force", "day")).strip().lower()
         qty, notional = o.get("qty"), o.get("notional")
         value = None
+        prod_ = str(o.get("product") or "CNC").upper() if india else ""
+        day_trade = prod_ == "MIS"
+        intent = str(o.get("intent") or ("entry" if day_trade else "")).lower()
+        exiting = day_trade and intent == "exit"
+        max_loss = None
+        if day_trade and intent not in ("entry", "exit"):
+            reasons.append("format: intent must be entry or exit, got %r" % o.get("intent"))
 
         # format
         if not sym:
@@ -295,7 +396,10 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, pric
         held_value = acct["values"].get(sym, 0.0)
         total = cash + sum(acct["values"].values())
         buffer_usd = total * float(c.get("cash_buffer_pct") or 0) / 100.0
-        if value is not None and side == "buy":
+        if day_trade and value is not None and not exiting:
+            r2, max_loss = intraday_checks(o, c, sym, side, qty, ref, prices.get(sym), day_state, now_hm, weekday)
+            reasons.extend(r2)
+        if value is not None and side == "buy" and not exiting:
             after_cash = cash - value
             if after_cash < -CENT and not c.get("allow_margin"):
                 reasons.append("cash: needs %s but only %s cash; that would be margin (borrowed money)"
@@ -309,7 +413,7 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, pric
                 reasons.append("position: %s would be %s, %.1f%% of the %s account, over your %s%% cap"
                                % (sym, money(pos_after), 100.0 * pos_after / total, money(total),
                                   _pct(c["max_position_pct"])))
-        if side == "sell" and sym:
+        if side == "sell" and sym and not day_trade:
             if qty is not None and _f(qty):
                 over = _f(qty) > held + 1e-9
             elif value is not None:
@@ -324,17 +428,21 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, pric
         key = (sym, side)
         if key in seen:
             reasons.append("duplicate: a second %s %s in this batch" % (side, sym))
-        if key in placed_keys:
+        if key in placed_keys and not day_trade:
             reasons.append("duplicate: a %s %s was already placed today" % (side, sym))
-        passed_so_far = sum(1 for r in results if r["verdict"] == "PASS")
+        passed_so_far = sum(1 for r in results if r["verdict"] == "PASS" and r.get("intent") != "exit")
         cap_n = int(c.get("max_orders_per_day") or 0)
-        if cap_n and count_today + passed_so_far >= cap_n:
+        if cap_n and not exiting and count_today + passed_so_far >= cap_n:
             reasons.append("daily limit: %d placed today plus %d passed earlier in this batch, "
                            "your limit is %d a day" % (count_today, passed_so_far, cap_n))
         seen.add(key)
 
         verdict = "BLOCK" if reasons else "PASS"
-        if verdict == "PASS" and value is not None:
+        if verdict == "PASS" and day_trade and not exiting:
+            day_state["trades"] += 1
+            day_state["risk"] += max_loss or 0
+            acct["cash"] -= value or 0  # the entry ties up cash until it is squared off
+        if verdict == "PASS" and value is not None and not day_trade:
             if side == "buy":
                 acct["cash"] -= value
                 acct["values"][sym] = acct["values"].get(sym, 0.0) + value
@@ -354,6 +462,8 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, pric
             "fingerprint": fingerprint(o), "verdict": verdict,
             "reasons": reasons, "warnings": warns,
         })
+        if day_trade:
+            results[-1].update({"product": "MIS", "intent": intent, "max_loss": max_loss})
 
     return {
         "date": today,
@@ -410,6 +520,7 @@ def main(argv=None):
     ap.add_argument("--prices", default="trader/prices.json")
     ap.add_argument("--state", default="trader/state/broker.json", help="what trader-broker placed today")
     ap.add_argument("--today", help="YYYY-MM-DD (default: today)")
+    ap.add_argument("--now", help="HH:MM India time for the day-trade time checks (default: the clock)")
     ap.add_argument("--out", default="trader/state/risk.json", help="where the verdicts are recorded")
     ap.add_argument("--no-write", action="store_true", help="do not record the verdicts")
     ap.add_argument("--json", action="store_true")
@@ -424,7 +535,7 @@ def main(argv=None):
         pdoc = read_json(a.prices, "prices", required=False) or {}
         prices = pdoc.get("prices", pdoc) if isinstance(pdoc, dict) else {}
         state = read_json(a.state, "broker state", required=False)
-        res = check(orders, cfg, portfolio, prices, state, a.today, pdoc.get("as_of"))
+        res = check(orders, cfg, portfolio, prices, state, a.today, pdoc.get("as_of"), a.now)
         if pdoc.get("as_of"):
             res["prices_as_of"] = pdoc["as_of"]
         if not a.no_write:

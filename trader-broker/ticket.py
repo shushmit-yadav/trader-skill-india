@@ -52,7 +52,7 @@ ALPACA_FIELDS = ("symbol", "side", "qty", "notional", "type", "time_in_force", "
                  "stop_price", "trail_price", "trail_percent", "extended_hours", "client_order_id",
                  "order_class", "take_profit_limit_price", "stop_loss_stop_price",
                  "stop_loss_limit_price", "advanced_instructions")
-FP_FIELDS = ALPACA_FIELDS + ("exchange", "product")
+FP_FIELDS = ALPACA_FIELDS + ("exchange", "product", "intent")
 STRING_FIELDS = ("qty", "notional", "limit_price", "stop_price", "trail_price", "trail_percent",
                  "take_profit_limit_price", "stop_loss_stop_price", "stop_loss_limit_price")
 TIF_WORDS = {"day": "good for today", "gtc": "good until canceled", "opg": "at the open",
@@ -475,6 +475,10 @@ def cmd_result(a):
         new["broker_order_id"] = a.broker_id
     if a.note:
         new["note"] = a.note
+    v, _ = risk_verdict(risk, fp, today)
+    for k in ("product", "intent", "max_loss"):  # trader-risk sums today's day-trade risk from these
+        if v and v.get(k) is not None:
+            new[k] = v[k]
     state["orders"].append(new)
     write_json(a.state, state)
     print("Recorded order %d as %s." % (a.index, a.status))
@@ -580,7 +584,9 @@ def cmd_simulate(a):
     prices = {str(k).upper(): v for k, v in (pdoc.get("prices", pdoc) if isinstance(pdoc, dict) else {}).items()}
     price, charges = sim_price(order, prices, cfg)
     apply_fill(a.portfolio, cfg, rec["symbol"], rec["side"], order["qty"], price, today)
-    state["orders"].append({"at": now_iso(), "date": today, "index": a.index, "fingerprint": fp,
+    v, _ = risk_verdict(risk, fp, today)
+    extra = {k: v[k] for k in ("product", "intent", "max_loss") if v and v.get(k) is not None}
+    state["orders"].append({"at": now_iso(), "date": today, "index": a.index, "fingerprint": fp, **extra,
                             "symbol": rec["symbol"], "side": rec["side"], "plain": rec["plain"],
                             "status": "placed", "broker_order_id": "SIM-" + fp, "simulated": True,
                             "filled_qty": str(order["qty"]), "filled_price": price, "charges": charges})

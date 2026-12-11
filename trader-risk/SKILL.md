@@ -9,10 +9,14 @@ description: >-
   market orders priced from a stale quote. For every market it checks blocked
   tickers, max and min order size, position percent after the fill, the cash
   buffer, margin, short sales, options, malformed orders, duplicates and a
-  daily order limit. Prints PASS or BLOCK with the reason and records the
-  verdicts so trader-broker only shows an order that passed. Use when the user
-  says "check my orders", "is this safe", "risk check", "does this break my
-  rules", "can I place this", or before /trader-broker, always.
+  daily order limit. For an intraday (MIS) day trade it also requires a stop,
+  caps the loss at the stop, the reward:risk, the day's total risk and trades
+  per day, and blocks new entries outside your entry window or after the MIS
+  cutoff; getting out is never blocked. Prints PASS or BLOCK with the reason
+  and records the verdicts so trader-broker only shows an order that passed.
+  Use when the user says "check my orders", "is this safe", "risk check",
+  "can I take this trade", "how much have I risked today", "does this break my
+  rules", or before /trader-broker, always.
 argument-hint: "[path to orders.json]"
 ---
 
@@ -78,6 +82,29 @@ With `"market": "IN"` in the config, these also block:
 - a market order priced from a `trader/prices.json` whose `as_of` is not today
 
 All amounts are shown in rupees.
+
+## Day trades (NSE intraday, MIS)
+
+With `"allow_intraday": true`, an MIS order is a day trade. `"intent": "entry"`
+(the default) opens one and `"intent": "exit"` closes one (the SL-M stop,
+a target or the square-off). /trader-exit's `orders.py` writes both. An entry
+also blocks on:
+
+| check | config key | default |
+| --- | --- | --- |
+| a stop is required (`stop_loss_stop_price`) on the right side of the entry | | |
+| loss at the stop, from the worse of the order price and the fresh quote | `max_loss_per_trade` | off |
+| reward:risk to `take_profit_limit_price` | `min_rr` | off |
+| today's placed entries' max loss plus this one | `daily_loss_limit` | off |
+| intraday entries today | `max_trades_per_day` | 5 |
+| entry time, India time | `entry_window` | `["09:20", "14:30"]` |
+| no new entries at or after | `mis_cutoff` | `"15:10"` |
+| a short entry (sell first) | `allow_short_intraday` | false |
+
+An exit skips the day-risk, trades-per-day, time, cash, short and daily-order
+checks, so getting out is never blocked. `--now HH:MM` checks as if at that
+time. Each MIS verdict records its `max_loss`, and trader-broker copies it
+onto the placed record, which is how the day's risk adds up.
 
 ## Steps
 

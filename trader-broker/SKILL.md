@@ -143,6 +143,18 @@ delivery sell. Brokerage and the DP charge differ by broker: set yours under
 `trader/portfolio.json`, and the same order cannot fill twice. Nothing reaches
 any broker.
 
+**Day trades (MIS).** /trader-exit writes two orders: the entry, then an SL-M
+stop the other way (`"intent": "exit"`). Show and place them one at a time:
+the entry first, and the stop right after the entry fills, never the stop
+alone. Kite takes them as `product: MIS`, `order_type: SL-M` with
+`trigger_price`. The target and "flat by" time are alerts (/trader-alerts),
+not orders. In paper mode `simulate` fills the entry. The SL-M is a stop order,
+so it is recorded with `result` when the alert rings. Orders sent through a
+broker API fall under SEBI's retail algo framework (in force since 1 Apr
+2026: registered API access with the broker, 2FA, order-rate limits). Before
+any live order through Kite, the user checks their broker's API terms; this
+pack sends at most one order per explicit yes.
+
 ## Steps, for each order
 
 1. `ticket.py show`. Only READY tickets go to the user. A ticket that is NOT
